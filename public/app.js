@@ -71,12 +71,15 @@ function render() {
   $app.replaceChildren();
   if (!S.loaded) return;
   if (!S.setup || !S.authed) return $app.append(authView());
-  $app.append(
+  const kids = [
     S.tab === 'cal' ? calView() : S.tab === 'list' ? listView() : S.tab === 'stats' ? statsView() : settingsView(),
-    h('button', { class: 'fab', 'aria-label': 'Neuer Eintrag', onclick: () => openEditor(null, S.selected) }, '+'),
-    h('nav', null, ...[['cal', '📅', 'Kalender'], ['list', '📋', 'Liste'], ['stats', '📊', 'Statistik'], ['set', '⚙️', 'Mehr']].map(([k, i, l]) =>
-      h('button', { class: S.tab === k ? 'on' : '', onclick: () => { S.tab = k; render(); } }, h('span', null, i), l)))
-  );
+  ];
+  if (S.tab === 'cal' || S.tab === 'list') {
+    kids.push(h('button', { class: 'fab', 'aria-label': 'Neuer Eintrag', onclick: () => openEditor(null, S.selected) }, '+'));
+  }
+  kids.push(h('nav', null, ...[['cal', '📅', 'Kalender'], ['list', '📋', 'Liste'], ['stats', '📊', 'Statistik'], ['set', '⚙️', 'Mehr']].map(([k, i, l]) =>
+    h('button', { class: S.tab === k ? 'on' : '', onclick: () => { S.tab = k; render(); } }, h('span', null, i), l))));
+  $app.append(...kids);
 }
 
 // ---------- Login / Einrichtung ----------
@@ -135,13 +138,15 @@ function authView() {
     try { await passkeyLogin(); await done(); }
     catch (e) { err.textContent = e.name === 'NotAllowedError' ? 'Abgebrochen' : e.message; }
   };
-  pw.addEventListener('keydown', (e) => e.key === 'Enter' && go());
-  return h('div', { class: 'center' },
+  pw.addEventListener('keydown', (e) => e.key === 'Enter' && (setup ? pw2.focus() : go()));
+  pw2.addEventListener('keydown', (e) => e.key === 'Enter' && go());
+  return h('div', { class: 'center stack' },
     h('h1', null, setup ? 'Passwort festlegen' : 'OurLog'),
     setup && h('p', { class: 'muted' }, 'Erster Start: Lege jetzt das Passwort fest (mindestens 8 Zeichen). Passkeys kannst du danach unter „Mehr“ hinzufügen.'),
-    !setup && S.passkeys && passkeySupported() && h('div', null,
-      h('button', { class: 'btn', onclick: viaPasskey }, '🔑 Mit Passkey anmelden'), h('p', { class: 'muted' }, 'oder mit Passwort:')),
-    pw, setup && h('div', null, h('br'), pw2), err, h('br'),
+    !setup && S.passkeys && passkeySupported() && h('div', { class: 'stack' },
+      h('button', { class: 'btn', onclick: viaPasskey }, '🔑 Mit Passkey anmelden'),
+      h('p', { class: 'muted' }, 'oder mit Passwort:')),
+    pw, setup && pw2, err,
     h('button', { class: S.passkeys && !setup ? 'btn sec' : 'btn', onclick: go }, setup ? 'Speichern' : 'Anmelden'));
 }
 
@@ -177,9 +182,9 @@ function calView() {
       h('div', null, h('b', null, `${MONTHS[m]} ${y}`), h('div', { class: 'muted' }, `${monthDays} Tage`)),
       h('button', { onclick: nav(1), 'aria-label': 'Nächster Monat' }, '›')),
     h('div', { class: 'grid' }, cells),
-    h('h2', null, fmtDate(S.selected)),
+    h('h2', { class: 'plain' }, fmtDate(S.selected)),
     sel.length ? sel.map(entryCard) : h('p', { class: 'muted' }, 'Kein Eintrag an diesem Tag.'),
-    h('button', { class: 'btn sec', onclick: () => openEditor(null, S.selected) }, 'Eintrag für diesen Tag hinzufügen'));
+    h('button', { class: 'btn sec block', onclick: () => openEditor(null, S.selected) }, 'Eintrag für diesen Tag hinzufügen'));
 }
 
 function entryCard(e, showDate) {
@@ -207,7 +212,7 @@ function listView() {
   const sel = h('select', { onchange: (ev) => { S.filterTag = ev.target.value; render(); } },
     h('option', { value: '' }, 'Alle Tags'),
     S.tags.map((t) => h('option', { value: t.id, selected: String(t.id) === String(S.filterTag) }, tagLabel(t))));
-  return h('div', null, h('h1', null, 'Einträge'), h('div', { class: 'row' }, search, sel),
+  return h('div', null, h('h1', null, 'Einträge'), h('div', { class: 'row filters' }, search, sel),
     out.length ? out : h('p', { class: 'muted' }, 'Nichts gefunden.'),
     list.length > 400 && h('p', { class: 'muted' }, `… ${list.length - 400} ältere Einträge – Filter nutzen.`));
 }
@@ -265,7 +270,7 @@ function openEditor(entry, date) {
     h('label', null, 'Höhepunkt'), climaxBox,
     h('label', null, 'Tags'), chips,
     h('label', null, 'Notiz'), note, err,
-    h('div', { class: 'row' }, h('br'),
+    h('div', { class: 'dialog-actions' },
       entry && h('button', { class: 'btn danger', onclick: del }, 'Löschen'),
       h('button', { class: 'btn sec', onclick: () => dlg.close() }, 'Abbrechen'),
       h('button', { class: 'btn', onclick: save }, 'Speichern')));
@@ -400,28 +405,29 @@ function compareStats() {
 // ---------- Einstellungen ----------
 function settingsView() {
   const tagRows = S.tags.map((t) => {
-    const emoji = h('input', { value: t.emoji, 'aria-label': 'Emoji' });
+    const emoji = h('input', { value: t.emoji, 'aria-label': 'Emoji', maxlength: '8' });
     const name = h('input', { value: t.name, 'aria-label': 'Name' });
-    const sort = h('input', { type: 'number', value: t.sort, 'aria-label': 'Reihenfolge' });
+    const sort = h('input', { type: 'number', value: t.sort, 'aria-label': 'Reihenfolge', inputmode: 'numeric' });
     const used = S.entries.filter((e) => e.tags.includes(t.id)).length;
-    return h('tr', null,
-      h('td', null, emoji), h('td', null, name), h('td', null, sort),
-      h('td', null,
-        h('button', { class: 'btn small', onclick: async () => { try { await api('PUT', `/api/tags/${t.id}`, { name: name.value, emoji: emoji.value, sort: sort.value }); await reload(); render(); } catch (e) { toast(e.message); } } }, '💾'),
-        ' ',
-        h('button', { class: 'btn small danger', onclick: async () => { if (confirm(`Tag „${t.name}“ löschen? Er wird von ${used} Einträgen entfernt.`)) { await api('DELETE', `/api/tags/${t.id}`); await reload(); render(); } } }, '🗑')));
+    return h('div', { class: 'tag-row' },
+      emoji, name, sort,
+      h('div', { class: 'actions' },
+        h('button', { class: 'btn icon', title: 'Speichern', 'aria-label': 'Tag speichern', onclick: async () => { try { await api('PUT', `/api/tags/${t.id}`, { name: name.value, emoji: emoji.value, sort: sort.value }); await reload(); render(); } catch (e) { toast(e.message); } } }, '💾'),
+        h('button', { class: 'btn icon danger', title: 'Löschen', 'aria-label': 'Tag löschen', onclick: async () => { if (confirm(`Tag „${t.name}“ löschen? Er wird von ${used} Einträgen entfernt.`)) { await api('DELETE', `/api/tags/${t.id}`); await reload(); render(); } } }, '🗑')));
   });
-  const nEmoji = h('input', { placeholder: '😀' });
-  const nName = h('input', { placeholder: 'Neuer Tag' });
+  const nEmoji = h('input', { placeholder: '😀', 'aria-label': 'Emoji', maxlength: '8' });
+  const nName = h('input', { placeholder: 'Neuer Tag', 'aria-label': 'Name' });
 
   return h('div', null, h('h1', null, 'Mehr'),
     h('h2', null, 'Tags verwalten'),
     h('div', { class: 'card' },
-      h('table', null, h('tr', null, h('th', null, 'Emoji'), h('th', null, 'Name'), h('th', null, 'Pos.'), h('th')), tagRows,
-        h('tr', null, h('td', null, nEmoji), h('td', null, nName), h('td'),
-          h('td', null, h('button', { class: 'btn small', onclick: async () => { if (!nName.value.trim()) return; await api('POST', '/api/tags', { name: nName.value, emoji: nEmoji.value, sort: 100 }); await reload(); render(); } }, '＋'))))),
+      h('div', { class: 'tag-list' }, tagRows,
+        h('div', { class: 'tag-row' },
+          nEmoji, nName, h('span'),
+          h('div', { class: 'actions' },
+            h('button', { class: 'btn icon', title: 'Hinzufügen', 'aria-label': 'Tag hinzufügen', onclick: async () => { if (!nName.value.trim()) return; await api('POST', '/api/tags', { name: nName.value, emoji: nEmoji.value, sort: 100 }); await reload(); render(); } }, '＋'))))),
     h('h2', null, 'Import'),
-    h('div', { class: 'card' },
+    h('div', { class: 'card stack' },
       h('p', { class: 'muted' }, 'CSV-Datei (date,event,text) laden und festlegen, wie Werte zugeordnet werden. Die Rohdaten bleiben gespeichert – die Zuordnung kann später jederzeit angepasst und neu angewendet werden.'),
       h('div', { class: 'row' },
         h('button', { class: 'btn', onclick: pickFile }, 'Datei wählen…'),
@@ -433,7 +439,7 @@ function settingsView() {
     h('h2', null, 'Passkeys'), passkeyCard(),
     h('h2', null, 'Passwort ändern'), passwordCard(),
     h('h2', null, 'Sitzung'),
-    h('button', { class: 'btn sec', onclick: async () => { await api('POST', '/api/logout', {}); S.authed = false; S.entries = []; render(); } }, 'Abmelden'));
+    h('button', { class: 'btn sec block', onclick: async () => { await api('POST', '/api/logout', {}); S.authed = false; S.entries = []; render(); } }, 'Abmelden'));
 }
 
 function passkeyCard() {
@@ -465,7 +471,7 @@ function passwordCard() {
   const old = h('input', { type: 'password', placeholder: 'Altes Passwort', autocomplete: 'current-password' });
   const nw = h('input', { type: 'password', placeholder: 'Neues Passwort (min. 8 Zeichen)', autocomplete: 'new-password' });
   const msg = h('div', { class: 'err' });
-  return h('div', { class: 'card' }, old, h('br'), h('br'), nw, msg,
+  return h('div', { class: 'card stack' }, old, nw, msg,
     h('button', { class: 'btn', onclick: async () => {
       try { await api('POST', '/api/password', { old: old.value, password: nw.value }); old.value = nw.value = ''; msg.textContent = ''; toast('Passwort geändert.'); }
       catch (e) { msg.textContent = e.message; }
@@ -513,8 +519,9 @@ async function openImport(csv) {
   };
   dlg.append(h('h1', null, 'Import-Zuordnung'),
     h('p', { class: 'muted' }, `${pv.total} Zeilen${pv.from ? `, ${pv.from} bis ${pv.to}` : ''}${pv.skipped ? `, ${pv.skipped} ohne gültiges Datum übersprungen` : ''}. Einträge werden pro Datum zusammengefasst.`),
-    h('table', null, h('tr', null, h('th', null, 'Wert'), h('th', null, 'wird zu'), h('th', null, 'Emoji'), h('th', null, 'Tag')), rows.map((r) => r.tr)),
-    err, h('div', { class: 'row' }, h('br'),
+    h('div', { class: 'scroll' },
+      h('table', null, h('tr', null, h('th', null, 'Wert'), h('th', null, 'wird zu'), h('th', null, 'Emoji'), h('th', null, 'Tag')), rows.map((r) => r.tr))),
+    err, h('div', { class: 'dialog-actions' },
       h('button', { class: 'btn sec', onclick: () => dlg.close() }, 'Abbrechen'),
       h('button', { class: 'btn', onclick: apply }, 'Importieren')));
   dlg.addEventListener('close', () => dlg.remove());

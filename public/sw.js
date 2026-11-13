@@ -1,4 +1,4 @@
-const CACHE = 'ourlog-v2';
+const CACHE = 'ourlog-v3';
 const SHELL = ['/', '/app.js', '/style.css', '/manifest.webmanifest', '/icon-192.png'];
 
 self.addEventListener('install', (e) => {
