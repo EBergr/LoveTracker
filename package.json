@@ -1,0 +1,12 @@
+{
+  "name": "ourlog",
+  "version": "1.0.0",
+  "description": "Privates, selbst gehostetes Paar-Logbuch als PWA (ohne Abhängigkeiten, Node >= 22.13)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning server.js"
+  },
+  "engines": { "node": ">=22.13" },
+  "license": "MIT",
+  "private": true
+}

@@ -1,1 +1,75 @@
-# LoveTracker
+# OurLog
+
+Privates, selbst gehostetes Logbuch für zwei als PWA. Ein Passwort, ein Account, keine externen Abhängigkeiten.
+
+- Kalender, Liste mit Suche/Tag-Filter
+- Pro Eintrag: Bewertung (1–5), Höhepunkt (Gekommen / Nur gespielt), Tags (mit „+“ direkt neu anlegbar) und Notiz
+- Statistik: Übersicht, **Jahresansicht** mit Vorjahresvergleich (Tage, Ø/Monat, Abstände, Pausen, Monate, Tags) und **Jahresvergleich** über alle Jahre
+- **Passkey-Login** (Fingerabdruck/Gesicht/PIN) zusätzlich zum Passwort
+- CSV-Import mit **anpassbarer Zuordnung** (Wert → Tag / Notiz / ignorieren), jederzeit neu anwendbar
+- Export als CSV/JSON
+- Installierbar als App (PWA), Daten liegen nur in einer lokalen SQLite-Datei
+
+## Voraussetzungen
+
+Node.js **>= 22.13** (nutzt das eingebaute `node:sqlite`, daher kein `npm install` nötig) und optional PM2.
+
+## Start
+
+```bash
+git clone <dein-repo> ourlog && cd ourlog
+pm2 start ecosystem.config.cjs   # Port 3007
+pm2 save
+```
+
+Ohne PM2: `npm start`. Beim ersten Aufruf von `http://<server>:3007` wird das Passwort festgelegt.
+
+Konfiguration über Umgebungsvariablen (siehe `ecosystem.config.cjs`):
+
+| Variable   | Standard   | Bedeutung                                  |
+|------------|------------|--------------------------------------------|
+| `PORT`     | `3007`     | Port                                       |
+| `HOST`     | `0.0.0.0`  | Bind-Adresse (`127.0.0.1` hinter Proxy)    |
+| `DATA_DIR` | `./data`   | Ablage der SQLite-Datenbank                |
+| `ORIGIN`   | automatisch | Öffentliche URL, z. B. `https://log.example.com` (für Passkeys, falls der Proxy den Host nicht durchreicht) |
+| `RP_ID`    | Hostname von `ORIGIN` | Passkey-Domain, normalerweise nicht nötig |
+
+## HTTPS / PWA
+
+Installieren als App und Service Worker funktionieren nur über **HTTPS** (außer `localhost`).
+Am einfachsten über einen Reverse Proxy oder Tunnel (Nginx, Caddy, Cloudflare Tunnel) vor Port 3007.
+Der Server setzt das Cookie automatisch als `Secure`, wenn `X-Forwarded-Proto: https` ankommt.
+
+## Passkeys
+
+Unter *Mehr → Passkeys → hinzufügen* einrichten (nur über HTTPS, vorher mit Passwort angemeldet). Danach erscheint
+auf dem Login-Bildschirm „Mit Passkey anmelden“. Das Passwort bleibt als Rückfall bestehen.
+Ein Passkey ist an die Domain gebunden: Wenn du die Domain wechselst, musst du ihn neu einrichten.
+Läuft der Server hinter einem Proxy, der `Host`/`X-Forwarded-Host` nicht korrekt weitergibt, setze `ORIGIN` in `ecosystem.config.cjs`.
+
+## Import
+
+*Mehr → Import → Datei wählen.* Erwartet wird eine CSV mit `date,event,text` (Datum `TT.MM.JJ`).
+Beim ersten Start werden Standard-Tags angelegt (Sex, BDSM, Doggy, BJ, Anal, Fisting sowie Zuhause, Reise, Hotel, Wochenende, Spontan, Romantisch, Abenteuerlich). Standardzuordnung für das Pill-Log-Format:
+
+| Wert in der Datei                      | wird zu                |
+|----------------------------------------|------------------------|
+| Event `Intim`                          | Tag ❤️ Sex             |
+| Text `2\|🪢\|BDSM` usw.                | Tag mit Emoji und Name |
+| Event `Eigene Notiz`                   | Notiz                  |
+| alles andere (z. B. `Vergessener Tag`) | ignoriert              |
+
+Die Rohdaten bleiben in der Datenbank. Unter *Mehr → Import → Zuordnung anpassen* kann die Zuordnung
+später geändert und neu angewendet werden. Dabei werden nur importierte Einträge neu erzeugt;
+manuell angelegte Einträge bleiben unberührt (spätere Änderungen an importierten Einträgen gehen beim Neu-Anwenden verloren).
+
+## Datenschutz
+
+- Passwort wird mit scrypt gehasht, Sitzungen laufen 30 Tage, Login hat eine Bremse gegen Raten.
+- Der Service Worker cached nur die App-Hülle, nie Daten.
+- `data/`, `*.csv` und `myPillLog.txt` stehen in `.gitignore` – **niemals Daten ins Repo committen**, am besten ein privates Repo nutzen.
+- Backup: Datei `data/ourlog.db` kopieren (oder regelmäßig den JSON-Export ziehen).
+
+## Lizenz
+
+MIT
