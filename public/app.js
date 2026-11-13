@@ -25,6 +25,55 @@ function h(tag, attrs, ...kids) {
   }
   return e;
 }
+
+/* Lucide-ähnliche Line-Icons (inline SVG, keine Abhängigkeit) */
+const ICO = {
+  calendar: ['M8 2v4', 'M16 2v4', 'M3 10h18', 'M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z'],
+  list: ['M8 6h13', 'M8 12h13', 'M8 18h13', 'M3 6h.01', 'M3 12h.01', 'M3 18h.01'],
+  chart: ['M3 3v18h18', 'M7 16v-5', 'M12 16V8', 'M17 16v-9'],
+  settings: [
+    'M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z',
+    'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
+  ],
+  plus: ['M5 12h14', 'M12 5v14'],
+  key: ['m15.5 7.5 2.3 2.3a1 1 0 0 0 1.4 0l3.1-3.1a1 1 0 0 0 0-1.4L19 2', 'M11 13a5 5 0 1 1-5-5', 'm11 8 4-4'],
+  save: ['M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z', 'M17 21v-8H7v8', 'M7 3v5h8'],
+  trash: ['M3 6h18', 'M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2', 'M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6', 'M10 11v6', 'M14 11v6'],
+  heart: ['M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z'],
+  droplet: ['M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5s-3 3.5-3 5.5a7 7 0 0 0 7 7z'],
+  circles: ['M8.5 14.5A2.5 2.5 0 1 0 8.5 9.5a2.5 2.5 0 0 0 0 5z', 'M15.5 9.5A2.5 2.5 0 1 0 15.5 4.5a2.5 2.5 0 0 0 0 5z', 'M15.5 19.5A2.5 2.5 0 1 0 15.5 14.5a2.5 2.5 0 0 0 0 5z'],
+  chevronL: ['m15 18-6-6 6-6'],
+  chevronR: ['m9 18 6-6-6-6'],
+  download: ['M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4', 'm7 10 5 5 5-5', 'M12 15V3'],
+  upload: ['M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4', 'm17 8-5-5-5 5', 'M12 3v12'],
+  logout: ['M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4', 'm16 17 5-5-5-5', 'M21 12H9'],
+};
+function icon(name, size = 18) {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('width', String(size));
+  svg.setAttribute('height', String(size));
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '1.5');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.classList.add('ico');
+  const parts = ICO[name];
+  if (!parts) return svg;
+  if (name === 'heart') {
+    svg.setAttribute('fill', 'currentColor');
+    svg.setAttribute('stroke', 'none');
+  }
+  for (const d of parts) {
+    const path = document.createElementNS(ns, 'path');
+    path.setAttribute('d', d);
+    svg.append(path);
+  }
+  return svg;
+}
 function pad(n) { return String(n).padStart(2, '0'); }
 function iso(d) { return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; }
 function parse(s) { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); }
@@ -75,10 +124,10 @@ function render() {
     S.tab === 'cal' ? calView() : S.tab === 'list' ? listView() : S.tab === 'stats' ? statsView() : settingsView(),
   ];
   if (S.tab === 'cal' || S.tab === 'list') {
-    kids.push(h('button', { class: 'fab', 'aria-label': 'Neuer Eintrag', onclick: () => openEditor(null, S.selected) }, '+'));
+    kids.push(h('button', { class: 'fab', 'aria-label': 'Neuer Eintrag', onclick: () => openEditor(null, S.selected) }, icon('plus', 22)));
   }
-  kids.push(h('nav', null, ...[['cal', '📅', 'Kalender'], ['list', '📋', 'Liste'], ['stats', '📊', 'Statistik'], ['set', '⚙️', 'Mehr']].map(([k, i, l]) =>
-    h('button', { class: S.tab === k ? 'on' : '', onclick: () => { S.tab = k; render(); } }, h('span', null, i), l))));
+  kids.push(h('nav', null, ...[['cal', 'calendar', 'Kalender'], ['list', 'list', 'Liste'], ['stats', 'chart', 'Statistik'], ['set', 'settings', 'Mehr']].map(([k, i, l]) =>
+    h('button', { class: S.tab === k ? 'on' : '', onclick: () => { S.tab = k; render(); } }, icon(i, 20), l))));
   $app.append(...kids);
 }
 
@@ -144,8 +193,8 @@ function authView() {
     h('h1', null, setup ? 'Passwort festlegen' : 'OurLog'),
     setup && h('p', { class: 'muted' }, 'Erster Start: Lege jetzt das Passwort fest (mindestens 8 Zeichen). Passkeys kannst du danach unter „Mehr“ hinzufügen.'),
     !setup && S.passkeys && passkeySupported() && h('div', { class: 'stack' },
-      h('button', { class: 'btn', onclick: viaPasskey }, '🔑 Mit Passkey anmelden'),
-      h('p', { class: 'muted' }, 'oder mit Passwort:')),
+      h('button', { class: 'btn', onclick: viaPasskey }, icon('key', 16), 'Mit Passkey anmelden'),
+      h('p', { class: 'muted' }, 'oder mit Passwort')),
     pw, setup && pw2, err,
     h('button', { class: S.passkeys && !setup ? 'btn sec' : 'btn', onclick: go }, setup ? 'Speichern' : 'Anmelden'));
 }
@@ -168,30 +217,38 @@ function calView() {
   for (let d = 1; d <= count; d++) {
     const ds = `${monthPrefix}${pad(d)}`;
     const n = perDay.get(ds) || 0;
+    const mark = n ? h('span', { class: 'dot' }, icon('heart', 10), n > 1 ? h('span', { class: 'n' }, `×${n}`) : null) : h('span', { class: 'dot' });
     cells.push(h('button', {
       class: `day${n ? ' has' : ''}${ds === today ? ' today' : ''}${ds === S.selected ? ' sel' : ''}`,
       onclick: () => { S.selected = ds; render(); },
-    }, h('span', null, d), h('span', { class: 'dot' }, n > 1 ? `❤️×${n}` : n ? '❤️' : '')));
+    }, h('span', null, d), mark));
   }
   const nav = (delta) => () => { S.month = new Date(y, m + delta, 1); render(); };
   const sel = entriesOn(S.selected);
 
   return h('div', null,
     h('div', { class: 'cal-head' },
-      h('button', { onclick: nav(-1), 'aria-label': 'Voriger Monat' }, '‹'),
+      h('button', { onclick: nav(-1), 'aria-label': 'Voriger Monat' }, icon('chevronL', 18)),
       h('div', null, h('b', null, `${MONTHS[m]} ${y}`), h('div', { class: 'muted' }, `${monthDays} Tage`)),
-      h('button', { onclick: nav(1), 'aria-label': 'Nächster Monat' }, '›')),
+      h('button', { onclick: nav(1), 'aria-label': 'Nächster Monat' }, icon('chevronR', 18))),
     h('div', { class: 'grid' }, cells),
     h('h2', { class: 'plain' }, fmtDate(S.selected)),
-    sel.length ? sel.map(entryCard) : h('p', { class: 'muted' }, 'Kein Eintrag an diesem Tag.'),
-    h('button', { class: 'btn sec block', onclick: () => openEditor(null, S.selected) }, 'Eintrag für diesen Tag hinzufügen'));
+    sel.length ? sel.map(entryCard) : h('p', { class: 'muted' }, 'Kein Eintrag an diesem Tag'),
+    h('button', { class: 'btn sec block', onclick: () => openEditor(null, S.selected) }, 'Eintrag für diesen Tag'));
+}
+
+function entryMeta(e) {
+  const parts = [];
+  if (e.rating) parts.push(h('span', null, '★'.repeat(e.rating)));
+  if (e.climax === 'came') parts.push(icon('droplet', 14));
+  if (e.climax === 'played') parts.push(icon('circles', 14));
+  return parts.length ? h('span', { class: 'meta' }, ...parts) : null;
 }
 
 function entryCard(e, showDate) {
-  const meta = [e.rating ? '★'.repeat(e.rating) : '', e.climax === 'came' ? '💦' : e.climax === 'played' ? '🫧' : ''].filter(Boolean).join('  ');
   return h('button', { class: 'entry', onclick: () => openEditor(e) },
     showDate && h('div', { class: 'd' }, fmtDate(e.date)),
-    h('div', { class: 'chips' }, e.tags.map(tagById).filter(Boolean).map((t) => h('span', { class: 'chip sm' }, tagLabel(t))), meta && h('span', { class: 'meta' }, meta)),
+    h('div', { class: 'chips' }, e.tags.map(tagById).filter(Boolean).map((t) => h('span', { class: 'chip sm' }, tagLabel(t))), entryMeta(e)),
     e.note && h('div', { class: 'n' }, e.note));
 }
 
@@ -204,17 +261,17 @@ function listView() {
   let cur = '';
   for (const e of list.slice(0, 400)) {
     const key = e.date.slice(0, 7);
-    if (key !== cur) { cur = key; out.push(h('div', { class: 'month-h' }, `${MONTHS[+key.slice(5) - 1]} ${key.slice(0, 4)}`)); }
+    if (key !== cur) { cur = key; out.push(h('div', { class: 'month-h' }, `${MONTHS[+key.slice(5) - 1]} ${key.slice(0, 4)}`)); } // sentence case via CSS
     out.push(entryCard(e, true));
   }
-  const search = h('input', { type: 'search', placeholder: 'Notizen durchsuchen…', value: S.search });
+  const search = h('input', { type: 'search', placeholder: 'Suche', value: S.search });
   search.addEventListener('change', () => { S.search = search.value; render(); });
   const sel = h('select', { onchange: (ev) => { S.filterTag = ev.target.value; render(); } },
     h('option', { value: '' }, 'Alle Tags'),
     S.tags.map((t) => h('option', { value: t.id, selected: String(t.id) === String(S.filterTag) }, tagLabel(t))));
   return h('div', null, h('h1', null, 'Einträge'), h('div', { class: 'row filters' }, search, sel),
-    out.length ? out : h('p', { class: 'muted' }, 'Nichts gefunden.'),
-    list.length > 400 && h('p', { class: 'muted' }, `… ${list.length - 400} ältere Einträge – Filter nutzen.`));
+    out.length ? out : h('p', { class: 'muted' }, 'Nichts gefunden'),
+    list.length > 400 && h('p', { class: 'muted' }, `… ${list.length - 400} ältere Einträge – Filter nutzen`));
 }
 
 // ---------- Editor ----------
@@ -232,8 +289,8 @@ function openEditor(entry, date) {
   drawRate();
 
   const climaxBox = h('div', { class: 'two' });
-  const drawClimax = () => climaxBox.replaceChildren(...[['came', '💦', 'Gekommen'], ['played', '🫧', 'Nur gespielt']].map(([v, e, l]) =>
-    h('button', { type: 'button', class: 'opt' + (climax === v ? ' on' : ''), onclick: () => { climax = climax === v ? '' : v; drawClimax(); } }, `${e} ${l}`)));
+  const drawClimax = () => climaxBox.replaceChildren(...[['came', 'droplet', 'Gekommen'], ['played', 'circles', 'Nur gespielt']].map(([v, ic, l]) =>
+    h('button', { type: 'button', class: 'opt' + (climax === v ? ' on' : ''), onclick: () => { climax = climax === v ? '' : v; drawClimax(); } }, icon(ic, 16), l)));
   drawClimax();
 
   const chips = h('div', { class: 'chips' });
@@ -302,7 +359,7 @@ function statsView() {
   const dates = uniqDates(S.entries);
   const seg = h('div', { class: 'seg' }, ...[['overview', 'Übersicht'], ['year', 'Jahr'], ['compare', 'Vergleich']].map(([k, l]) =>
     h('button', { class: S.statTab === k ? 'on' : '', onclick: () => { S.statTab = k; render(); } }, l)));
-  if (!dates.length) return h('div', null, h('h1', null, 'Statistik'), h('p', { class: 'muted' }, 'Noch keine Einträge.'));
+  if (!dates.length) return h('div', null, h('h1', null, 'Statistik'), h('p', { class: 'muted' }, 'Noch keine Einträge'));
   return h('div', null, h('h1', null, 'Statistik'), seg,
     S.statTab === 'year' ? yearStats(dates) : S.statTab === 'compare' ? compareStats() : overviewStats(dates));
 }
@@ -412,10 +469,10 @@ function settingsView() {
     return h('div', { class: 'tag-row' },
       emoji, name, sort,
       h('div', { class: 'actions' },
-        h('button', { class: 'btn icon', title: 'Speichern', 'aria-label': 'Tag speichern', onclick: async () => { try { await api('PUT', `/api/tags/${t.id}`, { name: name.value, emoji: emoji.value, sort: sort.value }); await reload(); render(); } catch (e) { toast(e.message); } } }, '💾'),
-        h('button', { class: 'btn icon danger', title: 'Löschen', 'aria-label': 'Tag löschen', onclick: async () => { if (confirm(`Tag „${t.name}“ löschen? Er wird von ${used} Einträgen entfernt.`)) { await api('DELETE', `/api/tags/${t.id}`); await reload(); render(); } } }, '🗑')));
+        h('button', { class: 'btn icon', title: 'Speichern', 'aria-label': 'Tag speichern', onclick: async () => { try { await api('PUT', `/api/tags/${t.id}`, { name: name.value, emoji: emoji.value, sort: sort.value }); await reload(); render(); } catch (e) { toast(e.message); } } }, icon('save', 16)),
+        h('button', { class: 'btn icon danger', title: 'Löschen', 'aria-label': 'Tag löschen', onclick: async () => { if (confirm(`Tag „${t.name}“ löschen? Er wird von ${used} Einträgen entfernt.`)) { await api('DELETE', `/api/tags/${t.id}`); await reload(); render(); } } }, icon('trash', 16))));
   });
-  const nEmoji = h('input', { placeholder: '😀', 'aria-label': 'Emoji', maxlength: '8' });
+  const nEmoji = h('input', { placeholder: 'Emoji', 'aria-label': 'Emoji', maxlength: '8' });
   const nName = h('input', { placeholder: 'Neuer Tag', 'aria-label': 'Name' });
 
   return h('div', null, h('h1', null, 'Mehr'),
@@ -425,21 +482,21 @@ function settingsView() {
         h('div', { class: 'tag-row' },
           nEmoji, nName, h('span'),
           h('div', { class: 'actions' },
-            h('button', { class: 'btn icon', title: 'Hinzufügen', 'aria-label': 'Tag hinzufügen', onclick: async () => { if (!nName.value.trim()) return; await api('POST', '/api/tags', { name: nName.value, emoji: nEmoji.value, sort: 100 }); await reload(); render(); } }, '＋'))))),
+            h('button', { class: 'btn icon', title: 'Hinzufügen', 'aria-label': 'Tag hinzufügen', onclick: async () => { if (!nName.value.trim()) return; await api('POST', '/api/tags', { name: nName.value, emoji: nEmoji.value, sort: 100 }); await reload(); render(); } }, icon('plus', 16)))))),
     h('h2', null, 'Import'),
     h('div', { class: 'card stack' },
-      h('p', { class: 'muted' }, 'CSV-Datei (date,event,text) laden und festlegen, wie Werte zugeordnet werden. Die Rohdaten bleiben gespeichert – die Zuordnung kann später jederzeit angepasst und neu angewendet werden.'),
+      h('p', { class: 'muted' }, 'CSV mit date, event, text. Rohdaten bleiben gespeichert – die Zuordnung lässt sich später neu anwenden.'),
       h('div', { class: 'row' },
-        h('button', { class: 'btn', onclick: pickFile }, 'Datei wählen…'),
-        h('button', { class: 'btn sec', onclick: () => openImport(null) }, 'Zuordnung anpassen'))),
+        h('button', { class: 'btn', onclick: pickFile }, icon('upload', 16), 'Datei wählen'),
+        h('button', { class: 'btn sec', onclick: () => openImport(null) }, 'Zuordnung'))),
     h('h2', null, 'Export'),
     h('div', { class: 'card row' },
-      h('a', { class: 'btn sec', href: '/api/export.csv' }, 'CSV'),
-      h('a', { class: 'btn sec', href: '/api/export.json' }, 'JSON')),
+      h('a', { class: 'btn sec', href: '/api/export.csv' }, icon('download', 16), 'CSV'),
+      h('a', { class: 'btn sec', href: '/api/export.json' }, icon('download', 16), 'JSON')),
     h('h2', null, 'Passkeys'), passkeyCard(),
     h('h2', null, 'Passwort ändern'), passwordCard(),
     h('h2', null, 'Sitzung'),
-    h('button', { class: 'btn sec block', onclick: async () => { await api('POST', '/api/logout', {}); S.authed = false; S.entries = []; render(); } }, 'Abmelden'));
+    h('button', { class: 'btn sec block', onclick: async () => { await api('POST', '/api/logout', {}); S.authed = false; S.entries = []; render(); } }, icon('logout', 16), 'Abmelden'));
 }
 
 function passkeyCard() {
@@ -451,20 +508,20 @@ function passkeyCard() {
       S.passkeys = items.length > 0;
       list.replaceChildren(...(items.length ? items.map((k) => h('div', { class: 'row pk' },
         h('div', null, h('b', null, k.name), h('div', { class: 'muted' }, k.created_at.slice(0, 10))),
-        h('button', { class: 'btn small danger fit', onclick: async () => { if (confirm(`Passkey „${k.name}“ entfernen?`)) { await api('DELETE', `/api/passkeys/${k.id}`); load(); } } }, 'Entfernen'))) : [h('p', { class: 'muted' }, 'Noch kein Passkey eingerichtet.')]));
+        h('button', { class: 'btn small danger fit', onclick: async () => { if (confirm(`Passkey „${k.name}“ entfernen?`)) { await api('DELETE', `/api/passkeys/${k.id}`); load(); } } }, 'Entfernen'))) : [h('p', { class: 'muted' }, 'Noch kein Passkey eingerichtet')]));
     } catch { /* ignorieren */ }
   };
   load();
   const add = async () => {
     msg.textContent = '';
-    if (!passkeySupported()) { msg.textContent = 'Passkeys werden hier nicht unterstützt (HTTPS nötig).'; return; }
+    if (!passkeySupported()) { msg.textContent = 'Passkeys werden hier nicht unterstützt (HTTPS nötig)'; return; }
     const name = prompt('Name für diesen Passkey (z. B. „iPhone“):', '') || 'Passkey';
     try { await passkeyRegister(name); await load(); }
     catch (e) { msg.textContent = e.name === 'NotAllowedError' ? 'Abgebrochen' : e.message; }
   };
-  return h('div', { class: 'card' },
-    h('p', { class: 'muted' }, 'Mit einem Passkey meldest du dich per Fingerabdruck/Gesicht/Geräte-PIN an. Das Passwort bleibt als Rückfalloption bestehen. Funktioniert nur über HTTPS.'),
-    list, msg, h('button', { class: 'btn', onclick: add }, '＋ Passkey hinzufügen'));
+  return h('div', { class: 'card stack' },
+    h('p', { class: 'muted' }, 'Anmeldung per Fingerabdruck, Gesicht oder Geräte-PIN. Das Passwort bleibt als Rückfall. Nur über HTTPS.'),
+    list, msg, h('button', { class: 'btn', onclick: add }, icon('key', 16), 'Passkey hinzufügen'));
 }
 
 function passwordCard() {

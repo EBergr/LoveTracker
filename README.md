@@ -16,13 +16,17 @@ Node.js **>= 22.13** (nutzt das eingebaute `node:sqlite`, daher kein `npm instal
 
 ## Start
 
+Schritt-für-Schritt-Installation unter `/opt/lovetracker`: siehe **[INSTALL.md](INSTALL.md)**.
+
+Kurz:
+
 ```bash
-git clone <dein-repo> ourlog && cd ourlog
-pm2 start ecosystem.config.cjs   # Port 3007
+git clone <dein-repo> /opt/lovetracker && cd /opt/lovetracker
+pm2 start ecosystem.config.cjs   # Port 3007, Daten in /opt/lovetracker/data
 pm2 save
 ```
 
-Ohne PM2: `npm start`. Beim ersten Aufruf von `http://<server>:3007` wird das Passwort festgelegt.
+Ohne PM2: `npm start`. Beim ersten Aufruf über HTTPS (oder `http://localhost:3007`) wird das Passwort festgelegt.
 
 Konfiguration über Umgebungsvariablen (siehe `ecosystem.config.cjs`):
 
