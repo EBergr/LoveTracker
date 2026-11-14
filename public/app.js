@@ -1,5 +1,8 @@
 'use strict';
 
+/** Bei jedem Release hier und in package.json hochzählen – sichtbar unter Mehr / Login */
+const APP_VERSION = '1.2.0';
+
 const $app = document.getElementById('app');
 const S = {
   loaded: false, setup: true, authed: false,
@@ -7,6 +10,7 @@ const S = {
   tab: 'cal', month: firstOfMonth(new Date()), selected: iso(new Date()),
   filterTag: '', search: '', statTab: 'overview', year: '', passkeys: false,
   theme: 'dark', calZoom: 'month', // 'month' | 'year'
+  version: APP_VERSION,
 };
 
 // ---------- Helfer ----------
@@ -144,6 +148,7 @@ async function boot() {
   try {
     const st = await api('GET', '/api/state');
     S.setup = st.setup; S.authed = st.authed; S.passkeys = !!st.passkeys;
+    if (st.version) S.version = st.version;
     if (S.authed) await reload();
   } catch { /* offline */ }
   S.loaded = true;
@@ -226,6 +231,7 @@ function authView() {
   return h('div', { class: 'center stack' },
     h('div', { class: 'theme-bar' }, themeToggle()),
     h('h1', null, setup ? 'Passwort festlegen' : 'LoveTracker'),
+    h('div', { class: 'version' }, `Version ${S.version || APP_VERSION}`),
     setup && h('p', { class: 'muted' }, 'Erster Start: Lege jetzt das Passwort fest (mindestens 8 Zeichen). Passkeys kannst du danach unter „Mehr“ hinzufügen.'),
     !setup && S.passkeys && passkeySupported() && h('div', { class: 'stack' },
       h('button', { class: 'btn', onclick: viaPasskey }, icon('key', 16), 'Mit Passkey anmelden'),
@@ -596,7 +602,8 @@ function settingsView() {
     h('h2', null, 'Passkeys'), passkeyCard(),
     h('h2', null, 'Passwort ändern'), passwordCard(),
     h('h2', null, 'Sitzung'),
-    h('button', { class: 'btn sec block', onclick: async () => { await api('POST', '/api/logout', {}); S.authed = false; S.entries = []; render(); } }, icon('logout', 16), 'Abmelden'));
+    h('button', { class: 'btn sec block', onclick: async () => { await api('POST', '/api/logout', {}); S.authed = false; S.entries = []; render(); } }, icon('logout', 16), 'Abmelden'),
+    h('p', { class: 'version foot' }, `LoveTracker ${S.version || APP_VERSION}`));
 }
 
 function passkeyCard() {
