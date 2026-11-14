@@ -210,8 +210,8 @@ async function api(req, res, url) {
     return json(res, {
       cid,
       options: {
-        challenge: webauthn.b64u(challenge), rp: { id: rpId, name: 'OurLog' },
-        user: { id: userHandle(), name: 'ourlog', displayName: 'OurLog' },
+        challenge: webauthn.b64u(challenge), rp: { id: rpId, name: 'LoveTracker' },
+        user: { id: userHandle(), name: 'lovetracker', displayName: 'LoveTracker' },
         excludeCredentials: db.prepare('SELECT id FROM passkeys').all().map((r) => r.id),
       },
     });
@@ -287,7 +287,7 @@ async function api(req, res, url) {
   if (p === '/api/export.json' && m === 'GET') {
     return send(res, 200, JSON.stringify(allData(), null, 2), {
       'Content-Type': 'application/json; charset=utf-8',
-      'Content-Disposition': 'attachment; filename="ourlog-export.json"', 'Cache-Control': 'no-store',
+      'Content-Disposition': 'attachment; filename="lovetracker-export.json"', 'Cache-Control': 'no-store',
     });
   }
   if (p === '/api/export.csv' && m === 'GET') {
@@ -297,7 +297,7 @@ async function api(req, res, url) {
     for (const e of [...entries].reverse()) lines.push([e.date, e.tags.map((t) => name.get(t)).join(';'), e.rating ?? '', e.climax, e.note].map(csvEscape).join(','));
     return send(res, 200, '\uFEFF' + lines.join('\r\n'), {
       'Content-Type': 'text/csv; charset=utf-8',
-      'Content-Disposition': 'attachment; filename="ourlog-export.csv"', 'Cache-Control': 'no-store',
+      'Content-Disposition': 'attachment; filename="lovetracker-export.csv"', 'Cache-Control': 'no-store',
     });
   }
 
@@ -331,5 +331,5 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-server.listen(PORT, HOST, () => console.log(`OurLog läuft auf http://${HOST}:${PORT}`));
+server.listen(PORT, HOST, () => console.log(`LoveTracker läuft auf http://${HOST}:${PORT}`));
 for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => server.close(() => process.exit(0)));

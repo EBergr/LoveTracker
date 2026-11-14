@@ -1,4 +1,4 @@
-# OurLog installieren (`/opt/lovetracker`)
+# LoveTracker installieren (`/opt/lovetracker`)
 
 Private PWA auf dem eigenen Server. Node ≥ 22.13, keine `npm install`-Abhängigkeiten, Prozessverwaltung mit PM2, Daten nur lokal in SQLite.
 
@@ -40,7 +40,7 @@ Es braucht **kein** `npm install`. Nur:
 
 ```bash
 cd /opt/lovetracker
-npm start   # Kurztest: sollte "OurLog läuft auf …" zeigen, dann Ctrl+C
+npm start   # Kurztest: sollte "LoveTracker läuft auf …" zeigen, dann Ctrl+C
 ```
 
 ## 3. Datenverzeichnis
@@ -81,9 +81,9 @@ App lauscht dann auf Port **3007** (siehe `ecosystem.config.cjs`).
 Nützliche Befehle:
 
 ```bash
-pm2 logs ourlog
-pm2 restart ourlog
-pm2 stop ourlog
+pm2 logs lovetracker
+pm2 restart lovetracker
+pm2 stop lovetracker
 ```
 
 ## 5. HTTPS-Proxy (empfohlen)
@@ -115,7 +115,7 @@ Danach:
 2. Beim ersten Aufruf **Passwort festlegen** (min. 8 Zeichen)  
 3. Optional unter **Mehr → Passkeys** einen Passkey anlegen  
 
-Wenn Passkeys scheitern, `ORIGIN` in `ecosystem.config.cjs` auf die öffentliche URL setzen und `pm2 restart ourlog`.
+Wenn Passkeys scheitern, `ORIGIN` in `ecosystem.config.cjs` auf die öffentliche URL setzen und `pm2 restart lovetracker`.
 
 ## 6. CSV-Import (Pill-Log o. ä.)
 
@@ -153,7 +153,7 @@ Oder in der App: **Mehr → Export → JSON/CSV**.
 ```bash
 cd /opt/lovetracker
 git pull          # oder neue Dateien rsyncen
-pm2 restart ourlog
+pm2 restart lovetracker
 ```
 
 `DATA_DIR` bleibt unverändert – bestehende Einträge bleiben erhalten.

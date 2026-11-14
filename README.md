@@ -1,6 +1,6 @@
-# OurLog
+# LoveTracker
 
-Privates, selbst gehostetes Logbuch für zwei als PWA. Ein Passwort, ein Account, keine externen Abhängigkeiten.
+Privates, selbst gehostetes Logbuch für zwei als PWA. Ein Passwort, ein Account, keine externen Abhängigkeiten. Hell- und Dunkelmodus.
 
 - Kalender, Liste mit Suche/Tag-Filter
 - Pro Eintrag: Bewertung (1–5), Höhepunkt (Gekommen / Nur gespielt), Tags (mit „+“ direkt neu anlegbar) und Notiz

@@ -1,7 +1,7 @@
 module.exports = {
   apps: [
     {
-      name: 'ourlog',
+      name: 'lovetracker',
       script: 'server.js',
       node_args: '--disable-warning=ExperimentalWarning',
       env: {

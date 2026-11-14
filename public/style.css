@@ -1,5 +1,13 @@
 :root {
-  /* Warm notebook / evening ink — quiet chrome, one rose accent */
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  --safe-t: env(safe-area-inset-top, 0px);
+  --r-sm: 8px;
+  --r-md: 12px;
+  --r-lg: 16px;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ok: #4cc38a;
+  --danger: #e5484d;
+  /* Dark = Standard (warmes Notebook) */
   --bg: #161513;
   --card: #1c1a18;
   --card2: #262421;
@@ -9,15 +17,40 @@
   --muted: #8a847a;
   --accent: #c45b6a;
   --accent-ink: #e8b4bc;
-  --ok: #4cc38a;
-  --danger: #e5484d;
   --on-accent: #1a1214;
-  --safe-b: env(safe-area-inset-bottom, 0px);
-  --safe-t: env(safe-area-inset-top, 0px);
-  --r-sm: 8px;
-  --r-md: 12px;
-  --r-lg: 16px;
-  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --theme-meta: #161513;
+}
+html[data-theme="light"] {
+  --bg: #f7f4ee;
+  --card: #fdfbf7;
+  --card2: #efe9df;
+  --line: color-mix(in srgb, #1f1b16 10%, transparent);
+  --text: #1f1b16;
+  --text2: #5e554a;
+  --muted: #7b7266;
+  --accent: #b14a5a;
+  --accent-ink: #8f3a48;
+  --on-accent: #fdfbf7;
+  --ok: #16a34a;
+  --danger: #dc2626;
+  --theme-meta: #f7f4ee;
+}
+@media (prefers-color-scheme: light) {
+  html:not([data-theme]) {
+    --bg: #f7f4ee;
+    --card: #fdfbf7;
+    --card2: #efe9df;
+    --line: color-mix(in srgb, #1f1b16 10%, transparent);
+    --text: #1f1b16;
+    --text2: #5e554a;
+    --muted: #7b7266;
+    --accent: #b14a5a;
+    --accent-ink: #8f3a48;
+    --on-accent: #fdfbf7;
+    --ok: #16a34a;
+    --danger: #dc2626;
+    --theme-meta: #f7f4ee;
+  }
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body {
@@ -332,3 +365,32 @@ table.cmp td:first-child, table.cmp th:first-child { text-align: left; }
 }
 .pk { margin-bottom: 8px; }
 .btn .ico { width: 16px; height: 16px; }
+
+/* Theme-Umschalter */
+.theme-bar { display: flex; justify-content: flex-end; margin-bottom: 8px; }
+.theme-toggle {
+  display: inline-flex;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 3px;
+  gap: 2px;
+}
+.theme-toggle button {
+  background: none;
+  border: 0;
+  width: 36px;
+  height: 32px;
+  border-radius: 999px;
+  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.theme-toggle button.on {
+  background: var(--card2);
+  color: var(--text);
+}
+html[data-theme="light"] .day.has {
+  background: color-mix(in srgb, var(--accent) 12%, var(--card));
+}

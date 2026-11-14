@@ -6,6 +6,7 @@ const S = {
   tags: [], entries: [],
   tab: 'cal', month: firstOfMonth(new Date()), selected: iso(new Date()),
   filterTag: '', search: '', statTab: 'overview', year: '', passkeys: false,
+  theme: 'dark',
 };
 
 // ---------- Helfer ----------
@@ -47,6 +48,8 @@ const ICO = {
   download: ['M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4', 'm7 10 5 5 5-5', 'M12 15V3'],
   upload: ['M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4', 'm17 8-5-5-5 5', 'M12 3v12'],
   logout: ['M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4', 'm16 17 5-5-5-5', 'M21 12H9'],
+  sun: ['M12 3v1', 'M12 20v1', 'M4.2 4.2l.7.7', 'M19.1 19.1l.7.7', 'M3 12h1', 'M20 12h1', 'M4.2 19.8l.7-.7', 'M19.1 4.9l.7-.7', 'M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8z'],
+  moon: ['M21 14.3A8.5 8.5 0 1 1 9.7 3a7 7 0 0 0 11.3 11.3z'],
 };
 function icon(name, size = 18) {
   const ns = 'http://www.w3.org/2000/svg';
@@ -105,7 +108,38 @@ async function reload() {
 const toast = (msg) => alert(msg);
 
 // ---------- Start ----------
+const THEME_KEY = 'lt-theme'; // nur Darstellung, keine sensiblen Daten
+function systemTheme() {
+  return window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+}
+function currentTheme() {
+  const stored = localStorage.getItem(THEME_KEY);
+  if (stored === 'light' || stored === 'dark') return stored;
+  return systemTheme();
+}
+function applyTheme(mode, persist) {
+  const theme = mode === 'light' ? 'light' : 'dark';
+  document.documentElement.setAttribute('data-theme', theme);
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', theme === 'light' ? '#f7f4ee' : '#161513');
+  if (persist) localStorage.setItem(THEME_KEY, theme);
+  S.theme = theme;
+}
+function themeToggle() {
+  const theme = currentTheme();
+  return h('div', { class: 'theme-toggle', role: 'group', 'aria-label': 'Darstellung' },
+    h('button', {
+      type: 'button', class: theme === 'light' ? 'on' : '', title: 'Hell', 'aria-label': 'Helles Design',
+      onclick: () => { applyTheme('light', true); render(); },
+    }, icon('sun', 16)),
+    h('button', {
+      type: 'button', class: theme === 'dark' ? 'on' : '', title: 'Dunkel', 'aria-label': 'Dunkles Design',
+      onclick: () => { applyTheme('dark', true); render(); },
+    }, icon('moon', 16)));
+}
+
 async function boot() {
+  applyTheme(currentTheme(), false);
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
   try {
     const st = await api('GET', '/api/state');
@@ -190,7 +224,8 @@ function authView() {
   pw.addEventListener('keydown', (e) => e.key === 'Enter' && (setup ? pw2.focus() : go()));
   pw2.addEventListener('keydown', (e) => e.key === 'Enter' && go());
   return h('div', { class: 'center stack' },
-    h('h1', null, setup ? 'Passwort festlegen' : 'OurLog'),
+    h('div', { class: 'theme-bar' }, themeToggle()),
+    h('h1', null, setup ? 'Passwort festlegen' : 'LoveTracker'),
     setup && h('p', { class: 'muted' }, 'Erster Start: Lege jetzt das Passwort fest (mindestens 8 Zeichen). Passkeys kannst du danach unter „Mehr“ hinzufügen.'),
     !setup && S.passkeys && passkeySupported() && h('div', { class: 'stack' },
       h('button', { class: 'btn', onclick: viaPasskey }, icon('key', 16), 'Mit Passkey anmelden'),
@@ -476,6 +511,10 @@ function settingsView() {
   const nName = h('input', { placeholder: 'Neuer Tag', 'aria-label': 'Name' });
 
   return h('div', null, h('h1', null, 'Mehr'),
+    h('h2', null, 'Darstellung'),
+    h('div', { class: 'card row' },
+      h('div', null, h('b', null, 'Hell / Dunkel'), h('div', { class: 'muted' }, 'Nur auf diesem Gerät gespeichert')),
+      h('div', { class: 'fit' }, themeToggle())),
     h('h2', null, 'Tags verwalten'),
     h('div', { class: 'card' },
       h('div', { class: 'tag-list' }, tagRows,
