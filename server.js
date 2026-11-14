@@ -9,6 +9,11 @@ const { csvEscape } = require('./lib/csv');
 const crypto = require('node:crypto');
 const webauthn = require('./lib/webauthn');
 
+const APP_VERSION = (() => {
+  try { return JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8')).version || '0'; }
+  catch { return '0'; }
+})();
+
 const PORT = +process.env.PORT || 3007;
 const HOST = process.env.HOST || '0.0.0.0';
 const PUBLIC = path.join(__dirname, 'public');
@@ -146,7 +151,12 @@ async function api(req, res, url) {
   const authed = auth.validSession(token);
   const ip = clientIp(req);
 
-  if (p === '/api/state' && m === 'GET') return json(res, { setup: auth.isSetup(), authed, passkeys: !!db.prepare('SELECT 1 FROM passkeys LIMIT 1').get() });
+  if (p === '/api/state' && m === 'GET') {
+    return json(res, {
+      setup: auth.isSetup(), authed, passkeys: !!db.prepare('SELECT 1 FROM passkeys LIMIT 1').get(),
+      version: APP_VERSION,
+    });
+  }
 
   if (m !== 'GET' && !String(req.headers['content-type'] || '').startsWith('application/json') && !(m === 'DELETE')) {
     throw new HttpError(415, 'JSON erwartet');
@@ -331,5 +341,5 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-server.listen(PORT, HOST, () => console.log(`LoveTracker läuft auf http://${HOST}:${PORT}`));
+server.listen(PORT, HOST, () => console.log(`LoveTracker v${APP_VERSION} läuft auf http://${HOST}:${PORT}`));
 for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => server.close(() => process.exit(0)));

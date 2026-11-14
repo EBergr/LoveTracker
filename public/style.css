@@ -472,6 +472,15 @@ table.cmp td:first-child, table.cmp th:first-child { text-align: left; }
   background: var(--card2);
   color: var(--text);
 }
+.version {
+  color: var(--muted);
+  font-size: .8rem;
+  font-variant-numeric: tabular-nums;
+}
+.version.foot {
+  text-align: center;
+  margin: 28px 0 8px;
+}
 html[data-theme="light"] .day.has {
   background: color-mix(in srgb, var(--accent) 12%, var(--card));
 }
