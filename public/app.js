@@ -6,7 +6,7 @@ const S = {
   tags: [], entries: [],
   tab: 'cal', month: firstOfMonth(new Date()), selected: iso(new Date()),
   filterTag: '', search: '', statTab: 'overview', year: '', passkeys: false,
-  theme: 'dark',
+  theme: 'dark', calZoom: 'month', // 'month' | 'year'
 };
 
 // ---------- Helfer ----------
@@ -238,6 +238,56 @@ function authView() {
 function entriesOn(date) { return S.entries.filter((e) => e.date === date); }
 
 function calView() {
+  return S.calZoom === 'year' ? yearCalView() : monthCalView();
+}
+
+function yearCalView() {
+  const y = S.month.getFullYear();
+  const today = iso(new Date());
+  const perDay = new Map();
+  for (const e of S.entries) perDay.set(e.date, (perDay.get(e.date) || 0) + 1);
+  const yearDays = new Set(S.entries.filter((e) => e.date.startsWith(`${y}-`)).map((e) => e.date)).size;
+  const months = MONTHS.map((name, m) => {
+    const lead = (new Date(y, m, 1).getDay() + 6) % 7;
+    const count = new Date(y, m + 1, 0).getDate();
+    const prefix = `${y}-${pad(m + 1)}-`;
+    const cells = [];
+    for (let i = 0; i < lead; i++) cells.push(h('div', { class: 'md empty' }));
+    for (let d = 1; d <= count; d++) {
+      const ds = `${prefix}${pad(d)}`;
+      const n = perDay.get(ds) || 0;
+      cells.push(h('div', {
+        class: `md${n ? ' has' : ''}${ds === today ? ' today' : ''}`,
+      }));
+    }
+    const monthCount = new Set([...perDay.keys()].filter((d) => d.startsWith(prefix))).size;
+    return h('button', {
+      type: 'button', class: 'mini-month',
+      onclick: () => {
+        S.month = new Date(y, m, 1);
+        S.calZoom = 'month';
+        const first = [...perDay.keys()].filter((d) => d.startsWith(prefix)).sort()[0];
+        S.selected = first || `${prefix}01`;
+        render();
+      },
+    },
+      h('div', { class: 'mini-h' }, h('b', null, name.slice(0, 3)), monthCount ? h('span', { class: 'muted' }, String(monthCount)) : null),
+      h('div', { class: 'mgrid' }, cells));
+  });
+
+  return h('div', null,
+    h('div', { class: 'cal-head' },
+      h('button', { onclick: () => { S.month = new Date(y - 1, 0, 1); render(); }, 'aria-label': 'Voriges Jahr' }, icon('chevronL', 18)),
+      h('button', {
+        type: 'button', class: 'cal-title',
+        onclick: () => { S.calZoom = 'month'; render(); },
+        title: 'Zur Monatsansicht',
+      }, h('b', null, String(y)), h('div', { class: 'muted' }, `${yearDays} Tage · Monat`)),
+      h('button', { onclick: () => { S.month = new Date(y + 1, 0, 1); render(); }, 'aria-label': 'Nächstes Jahr' }, icon('chevronR', 18))),
+    h('div', { class: 'year-grid' }, months));
+}
+
+function monthCalView() {
   const y = S.month.getFullYear(), m = S.month.getMonth();
   const lead = (new Date(y, m, 1).getDay() + 6) % 7;
   const count = new Date(y, m + 1, 0).getDate();
@@ -264,7 +314,12 @@ function calView() {
   return h('div', null,
     h('div', { class: 'cal-head' },
       h('button', { onclick: nav(-1), 'aria-label': 'Voriger Monat' }, icon('chevronL', 18)),
-      h('div', null, h('b', null, `${MONTHS[m]} ${y}`), h('div', { class: 'muted' }, `${monthDays} Tage`)),
+      h('button', {
+        type: 'button', class: 'cal-title',
+        onclick: () => { S.calZoom = 'year'; render(); },
+        title: 'Jahresübersicht',
+        'aria-label': 'Jahresübersicht öffnen',
+      }, h('b', null, `${MONTHS[m]} ${y}`), h('div', { class: 'muted' }, `${monthDays} Tage · Jahr`)),
       h('button', { onclick: nav(1), 'aria-label': 'Nächster Monat' }, icon('chevronR', 18))),
     h('div', { class: 'grid' }, cells),
     h('h2', { class: 'plain' }, fmtDate(S.selected)),
@@ -311,9 +366,13 @@ function listView() {
 
 // ---------- Editor ----------
 function openEditor(entry, date) {
-  const dlg = h('dialog');
+  const dlg = h('dialog', { class: 'sheet' });
   const dateIn = h('input', { type: 'date', value: entry ? entry.date : date || iso(new Date()) });
-  const note = h('textarea', { placeholder: 'Notiz (optional)', value: entry ? entry.note : '' });
+  // iOS-Datums-Popover: Feld in den sichtbaren Bereich holen
+  dateIn.addEventListener('focus', () => {
+    setTimeout(() => dateIn.scrollIntoView({ block: 'center', behavior: 'smooth' }), 50);
+  });
+  const note = h('textarea', { placeholder: 'Notiz (optional)', value: entry ? entry.note : '', rows: '3' });
   const chosen = new Set(entry ? entry.tags : []);
   let rating = entry?.rating || null;
   let climax = entry?.climax || '';
@@ -348,7 +407,7 @@ function openEditor(entry, date) {
     try {
       const body = { date: dateIn.value, note: note.value, tags: [...chosen], rating, climax };
       if (entry) await api('PUT', `/api/entries/${entry.id}`, body); else await api('POST', '/api/entries', body);
-      S.selected = dateIn.value; S.month = firstOfMonth(parse(dateIn.value));
+      S.selected = dateIn.value; S.month = firstOfMonth(parse(dateIn.value)); S.calZoom = 'month';
       await reload(); dlg.close(); render();
     } catch (e) { err.textContent = e.message; }
   };
@@ -356,16 +415,18 @@ function openEditor(entry, date) {
     if (!confirm('Eintrag wirklich löschen?')) return;
     await api('DELETE', `/api/entries/${entry.id}`); await reload(); dlg.close(); render();
   };
-  dlg.append(h('h1', null, entry ? 'Eintrag bearbeiten' : 'Neuer Eintrag'),
+  const body = h('div', { class: 'dlg-body' },
+    h('h1', null, entry ? 'Eintrag bearbeiten' : 'Neuer Eintrag'),
     h('label', null, 'Datum'), dateIn,
     h('label', null, 'Bewertung'), rateBox,
     h('label', null, 'Höhepunkt'), climaxBox,
     h('label', null, 'Tags'), chips,
-    h('label', null, 'Notiz'), note, err,
-    h('div', { class: 'dialog-actions' },
-      entry && h('button', { class: 'btn danger', onclick: del }, 'Löschen'),
-      h('button', { class: 'btn sec', onclick: () => dlg.close() }, 'Abbrechen'),
-      h('button', { class: 'btn', onclick: save }, 'Speichern')));
+    h('label', null, 'Notiz'), note, err);
+  const actions = h('div', { class: 'dialog-actions' },
+    entry && h('button', { class: 'btn danger', onclick: del }, 'Löschen'),
+    h('button', { class: 'btn sec', onclick: () => dlg.close() }, 'Abbrechen'),
+    h('button', { class: 'btn', onclick: save }, 'Speichern'));
+  dlg.append(body, actions);
   dlg.addEventListener('close', () => dlg.remove());
   document.body.append(dlg);
   dlg.showModal();
@@ -589,7 +650,7 @@ async function openImport(csv) {
   try { pv = await api('POST', '/api/import/preview', csv ? { csv } : {}); } catch (e) { return toast(e.message); }
   if (!pv.total) return toast('Es sind noch keine Importdaten vorhanden. Bitte zuerst eine Datei wählen.');
 
-  const dlg = h('dialog');
+  const dlg = h('dialog', { class: 'sheet' });
   const rows = pv.groups.map((g) => {
     const m = g.mapping;
     const act = h('select', null,
@@ -613,11 +674,14 @@ async function openImport(csv) {
       await reload(); dlg.close(); render(); toast(`Fertig: ${res.entries} Einträge, ${res.tags} Tags.`);
     } catch (e) { err.textContent = e.message; }
   };
-  dlg.append(h('h1', null, 'Import-Zuordnung'),
-    h('p', { class: 'muted' }, `${pv.total} Zeilen${pv.from ? `, ${pv.from} bis ${pv.to}` : ''}${pv.skipped ? `, ${pv.skipped} ohne gültiges Datum übersprungen` : ''}. Einträge werden pro Datum zusammengefasst.`),
-    h('div', { class: 'scroll' },
-      h('table', null, h('tr', null, h('th', null, 'Wert'), h('th', null, 'wird zu'), h('th', null, 'Emoji'), h('th', null, 'Tag')), rows.map((r) => r.tr))),
-    err, h('div', { class: 'dialog-actions' },
+  dlg.append(
+    h('div', { class: 'dlg-body' },
+      h('h1', null, 'Import-Zuordnung'),
+      h('p', { class: 'muted' }, `${pv.total} Zeilen${pv.from ? `, ${pv.from} bis ${pv.to}` : ''}${pv.skipped ? `, ${pv.skipped} ohne gültiges Datum übersprungen` : ''}. Einträge werden pro Datum zusammengefasst.`),
+      h('div', { class: 'scroll' },
+        h('table', null, h('tr', null, h('th', null, 'Wert'), h('th', null, 'wird zu'), h('th', null, 'Emoji'), h('th', null, 'Tag')), rows.map((r) => r.tr))),
+      err),
+    h('div', { class: 'dialog-actions' },
       h('button', { class: 'btn sec', onclick: () => dlg.close() }, 'Abbrechen'),
       h('button', { class: 'btn', onclick: apply }, 'Importieren')));
   dlg.addEventListener('close', () => dlg.remove());
