@@ -193,7 +193,7 @@ button.chip { color: var(--text); }
 
 /* Kalender */
 .cal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; gap: 8px; }
-.cal-head button {
+.cal-head > button {
   background: var(--card);
   border: 1px solid var(--line);
   width: 40px;
@@ -203,9 +203,59 @@ button.chip { color: var(--text); }
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  flex: 0 0 auto;
 }
 .cal-head b { font-weight: 500; }
+.cal-title {
+  background: none !important;
+  border: 0 !important;
+  width: auto !important;
+  height: auto !important;
+  flex: 1 1 auto !important;
+  flex-direction: column;
+  gap: 2px;
+  color: var(--text) !important;
+  padding: 4px 8px;
+  border-radius: var(--r-sm);
+}
+.cal-title:active { background: var(--card2) !important; }
 .grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+
+/* Jahresübersicht */
+.year-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.mini-month {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  padding: 10px 8px 8px;
+  text-align: left;
+  color: inherit;
+  width: 100%;
+}
+.mini-month .mini-h {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-bottom: 6px;
+  font-size: .85rem;
+}
+.mgrid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
+.md {
+  aspect-ratio: 1;
+  border-radius: 2px;
+  background: transparent;
+  min-height: 0;
+}
+.md.has { background: color-mix(in srgb, var(--accent) 55%, var(--card2)); }
+.md.today { outline: 1px solid var(--accent-ink); outline-offset: 0; }
+.md.empty { background: none; }
+@media (min-width: 520px) {
+  .year-grid { grid-template-columns: repeat(3, 1fr); gap: 12px; }
+}
 .dow { text-align: center; font-size: .72rem; color: var(--muted); padding: 4px 0; }
 .day {
   background: var(--card);
@@ -304,20 +354,51 @@ button.chip { color: var(--text); }
 .ychips { margin-bottom: 12px; }
 .delta { font-size: .72rem; color: var(--accent-ink); margin-top: 4px; }
 
-/* Dialog */
+/* Dialog / Sheet (mobile: Aktionen bleiben sichtbar) */
 dialog {
   background: var(--card);
   color: var(--text);
   border: 1px solid var(--line);
   border-radius: 20px;
   padding: 16px;
-  width: min(calc(100vw - 24px), 480px);
-  max-height: min(90dvh, 90vh);
+  width: min(calc(100vw - 16px), 480px);
+  max-height: min(92dvh, 92vh);
   overflow: auto;
 }
+dialog.sheet {
+  padding: 0;
+  overflow: hidden;
+  margin: auto;
+}
+dialog.sheet[open] {
+  display: flex;
+  flex-direction: column;
+}
 dialog::backdrop { background: #000a; }
-.dialog-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
-.dialog-actions .btn { flex: 1 1 120px; }
+.dlg-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 16px 16px 8px;
+  overscroll-behavior: contain;
+}
+.dlg-body h1 { font-size: 1.2rem; margin: 0 0 4px; }
+.dlg-body label { margin: 10px 0 4px; }
+.dlg-body textarea { min-height: 64px; }
+.dlg-body .opt { padding: 10px 6px; font-size: .9rem; }
+.dlg-body .chip { padding: 5px 10px; }
+.dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 12px 16px calc(12px + var(--safe-b));
+  border-top: 1px solid var(--line);
+  background: var(--card);
+}
+.dialog-actions .btn { flex: 1 1 110px; }
 .dialog-actions .btn.danger { flex: 0 1 auto; }
 
 /* Tags verwalten */
