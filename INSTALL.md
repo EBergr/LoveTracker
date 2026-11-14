@@ -5,22 +5,38 @@ Private PWA auf dem eigenen Server. Node ≥ 22.13, keine `npm install`-Abhängi
 ## Voraussetzungen
 
 - Linux-Server mit Shell-Zugang (root oder sudo)
-- Node.js **≥ 22.13** (`node -v`)
+- LoveTracker braucht Node **≥ 22.13** (`node:sqlite`)
+- Das **System-Node** anderer Apps kann bei 18/20 bleiben – Node 22 wird **parallel** unter `/opt/node22` installiert
 - Optional: PM2, Reverse-Proxy mit HTTPS (Nginx/Caddy) für PWA und Passkeys
 
-## 1. Node prüfen / installieren
+## 1. Node 22 parallel installieren (System-Node unberührt)
+
+Nicht `apt install nodejs` / Nodesource für das ganze System nutzen, wenn andere Apps Node 20 brauchen.
 
 ```bash
-node -v   # muss >= 22.13 sein
+# Architektur prüfen (meist x64)
+uname -m
+
+# Node 22 LTS als eigenes Verzeichnis (Beispiel 22.14.0 – bei Bedarf neuere 22.x nehmen)
+NODE_VER=22.14.0
+cd /tmp
+curl -fsSLO "https://nodejs.org/dist/v${NODE_VER}/node-v${NODE_VER}-linux-x64.tar.xz"
+sudo mkdir -p /opt/node22
+sudo tar -xJf "node-v${NODE_VER}-linux-x64.tar.xz" -C /opt/node22 --strip-components=1
+
+# prüfen – System-node bleibt wie bisher
+/opt/node22/bin/node -v    # z. B. v22.14.0
+node -v                    # z. B. v20.x (unverändert)
 ```
 
-Falls zu alt (Beispiel mit NodeSource / nvm weglassen und eure übliche Methode nutzen):
+Auf ARM (`aarch64`):
 
 ```bash
-# Beispiel: Node 22 LTS über nodesource, oder:
-curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
-sudo apt-get install -y nodejs
+curl -fsSLO "https://nodejs.org/dist/v${NODE_VER}/node-v${NODE_VER}-linux-arm64.tar.xz"
+sudo tar -xJf "node-v${NODE_VER}-linux-arm64.tar.xz" -C /opt/node22 --strip-components=1
 ```
+
+`ecosystem.config.cjs` nutzt standardmäßig den Interpreter `/opt/node22/bin/node`.
 
 ## 2. App nach `/opt/lovetracker` legen
 
@@ -36,12 +52,15 @@ cd /opt/lovetracker
 # cd /opt/lovetracker
 ```
 
-Es braucht **kein** `npm install`. Nur:
+Es braucht **kein** `npm install`. Kurztest mit dem parallelen Node:
 
 ```bash
 cd /opt/lovetracker
-npm start   # Kurztest: sollte "LoveTracker läuft auf …" zeigen, dann Ctrl+C
+/opt/node22/bin/node --disable-warning=ExperimentalWarning server.js
+# sollte "LoveTracker läuft auf …" zeigen → Ctrl+C
 ```
+
+Nicht `npm start` mit System-Node 20 aufrufen – das scheitert an `node:sqlite`.
 
 ## 3. Datenverzeichnis
 
@@ -67,16 +86,22 @@ env: {
 
 ## 4. Mit PM2 starten
 
+PM2 darf mit dem vorhandenen System-Node (20) installiert sein. LoveTracker startet trotzdem mit `/opt/node22/bin/node`.
+
 ```bash
-sudo npm install -g pm2    # einmalig auf dem Server
+# PM2 einmalig, falls noch nicht da (mit System-npm ok)
+npm install -g pm2
+
 cd /opt/lovetracker
+pm2 delete lovetracker 2>/dev/null || true
 pm2 start ecosystem.config.cjs
 pm2 save
 pm2 startup                # angezeigte Zeile ausführen, damit Autostart nach Reboot greift
 pm2 status
+pm2 show lovetracker | grep -E 'interpreter|exec cwd|status'
 ```
 
-App lauscht dann auf Port **3007** (siehe `ecosystem.config.cjs`).
+App lauscht dann auf Port **3007**. Unter `interpreter` sollte `/opt/node22/bin/node` stehen.
 
 Nützliche Befehle:
 
@@ -160,10 +185,11 @@ pm2 restart lovetracker
 
 ## Kurz-Checkliste
 
-- [ ] Node ≥ 22.13  
+- [ ] Node 22 unter `/opt/node22` (`/opt/node22/bin/node -v` ≥ 22.13)  
+- [ ] System-`node -v` unverändert (andere Apps)  
 - [ ] Dateien unter `/opt/lovetracker`  
 - [ ] `DATA_DIR=/opt/lovetracker/data`  
-- [ ] `pm2 start ecosystem.config.cjs` + `pm2 save`  
+- [ ] PM2 zeigt Interpreter `/opt/node22/bin/node`  
 - [ ] HTTPS-Proxy auf Port 3007  
 - [ ] Passwort gesetzt, optional Passkey  
 - [ ] CSV importiert (falls vorhanden)  

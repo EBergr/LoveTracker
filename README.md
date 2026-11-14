@@ -12,7 +12,8 @@ Privates, selbst gehostetes Logbuch für zwei als PWA. Ein Passwort, ein Account
 
 ## Voraussetzungen
 
-Node.js **>= 22.13** (nutzt das eingebaute `node:sqlite`, daher kein `npm install` nötig) und optional PM2.
+Node.js **>= 22.13** (nutzt das eingebaute `node:sqlite`, daher kein `npm install` nötig) und optional PM2.  
+Auf Servern mit älterem System-Node: Node 22 **parallel** unter `/opt/node22` installieren (siehe `INSTALL.md`) – andere Apps bleiben auf Node 20.
 
 ## Start
 
