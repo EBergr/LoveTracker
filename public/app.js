@@ -1,7 +1,7 @@
 'use strict';
 
 /** Bei jedem Release hier und in package.json hochzählen – sichtbar unter Mehr / Login */
-const APP_VERSION = '1.2.0';
+const APP_VERSION = '1.2.1';
 
 const $app = document.getElementById('app');
 const S = {
@@ -12,6 +12,19 @@ const S = {
   theme: 'dark', calZoom: 'month', // 'month' | 'year'
   version: APP_VERSION,
 };
+
+/** Ab welchem Jahr die Übersicht „längste Pause“ zählen soll (ältere Lücken ignorieren). */
+const PAUSE_FROM_KEY = 'lt-pause-from';
+const PAUSE_FROM_DEFAULT = '2025';
+function pauseFromYear() {
+  const v = localStorage.getItem(PAUSE_FROM_KEY);
+  if (v === 'all') return null;
+  if (v && /^\d{4}$/.test(v)) return v;
+  return PAUSE_FROM_DEFAULT;
+}
+function setPauseFromYear(y) {
+  localStorage.setItem(PAUSE_FROM_KEY, y == null ? 'all' : String(y));
+}
 
 // ---------- Helfer ----------
 function h(tag, attrs, ...kids) {
@@ -470,7 +483,9 @@ function overviewStats(dates) {
   const today = iso(new Date());
   const within = (n) => dates.filter((d) => d <= today && daysBetween(d, today) <= n).length;
   const last = dates.at(-1);
-  const gaps = gapsOf(dates);
+  const fromY = pauseFromYear();
+  const pauseDates = fromY ? dates.filter((d) => d >= `${fromY}-01-01`) : dates;
+  const gaps = gapsOf(pauseDates);
   const yearAgo = dates.filter((d) => daysBetween(d, today) <= 365);
   const avg = gapsOf(yearAgo).length ? fmt1(avgOf(gapsOf(yearAgo))) : '–';
   const ratings = S.entries.filter((e) => e.rating).map((e) => e.rating);
@@ -485,12 +500,13 @@ function overviewStats(dates) {
   const wd = [0, 0, 0, 0, 0, 0, 0];
   for (const d of dates) wd[(parse(d).getDay() + 6) % 7]++;
   const perTag = S.tags.map((t) => [tagLabel(t), S.entries.filter((e) => e.tags.includes(t.id)).length]).filter((x) => x[1]).sort((a, b) => b[1] - a[1]);
+  const pauseLabel = fromY ? `längste Pause (seit ${fromY})` : 'längste Pause (Tage)';
   return h('div', null,
     h('div', { class: 'stats' },
       statStat(dates.length, 'Tage gesamt'), statStat(within(30), 'letzte 30 Tage'),
       statStat(within(90), 'letzte 90 Tage'), statStat(within(365), 'letzte 12 Monate'),
       statStat(Math.max(0, daysBetween(last, today)), 'Tage seit dem letzten Mal'), statStat(avg, 'Ø Abstand (Tage, 12 Mon.)'),
-      statStat(gaps.length ? Math.max(...gaps) : 0, 'längste Pause (Tage)'), statStat(dates[0].slice(0, 4), 'Erster Eintrag'),
+      statStat(gaps.length ? Math.max(...gaps) : 0, pauseLabel), statStat(dates[0].slice(0, 4), 'Erster Eintrag'),
       ratings.length && statStat(`${fmt1(avgOf(ratings))} ★`, `Ø Bewertung (${ratings.length}×)`),
       cl.length && statStat(`${Math.round((cl.filter((e) => e.climax === 'came').length / cl.length) * 100)} %`, `„Gekommen“ (${cl.length}× erfasst)`)),
     h('h2', null, 'Letzte 12 Monate'), barRows(months),
@@ -577,11 +593,31 @@ function settingsView() {
   const nEmoji = h('input', { placeholder: 'Emoji', 'aria-label': 'Emoji', maxlength: '8' });
   const nName = h('input', { placeholder: 'Neuer Tag', 'aria-label': 'Name' });
 
+  const years = [...new Set(S.entries.map((e) => e.date.slice(0, 4)))].sort();
+  const pauseY = pauseFromYear();
+  const pauseOpts = [['all', 'gesamte Historie'], ...years.map((y) => [y, `ab ${y}`])];
+  if (PAUSE_FROM_DEFAULT && !years.includes(PAUSE_FROM_DEFAULT)) {
+    pauseOpts.splice(1, 0, [PAUSE_FROM_DEFAULT, `ab ${PAUSE_FROM_DEFAULT}`]);
+  }
+  const pauseSel = h('select', {
+    'aria-label': 'Längste Pause ab Jahr',
+    onchange: () => {
+      setPauseFromYear(pauseSel.value === 'all' ? null : pauseSel.value);
+      render();
+    },
+  }, pauseOpts.map(([v, l]) => h('option', {
+    value: v,
+    selected: (v === 'all' && !pauseY) || v === pauseY,
+  }, l)));
+
   return h('div', null, h('h1', null, 'Mehr'),
     h('h2', null, 'Darstellung'),
     h('div', { class: 'card row' },
       h('div', null, h('b', null, 'Hell / Dunkel'), h('div', { class: 'muted' }, 'Nur auf diesem Gerät gespeichert')),
       h('div', { class: 'fit' }, themeToggle())),
+    h('div', { class: 'card row' },
+      h('div', null, h('b', null, 'Längste Pause ab'), h('div', { class: 'muted' }, 'Ältere Lücken in der Übersicht ignorieren')),
+      h('div', { class: 'fit' }, pauseSel)),
     h('h2', null, 'Tags verwalten'),
     h('div', { class: 'card' },
       h('div', { class: 'tag-list' }, tagRows,
