@@ -221,7 +221,7 @@ async function api(req, res, url) {
 
   if (p === '/api/setup' && m === 'POST') {
     if (auth.isSetup()) throw new HttpError(403, 'Bereits eingerichtet');
-    if (auth.needsMigration()) throw new HttpError(403, 'Bitte zuerst das bestehende Konto übernehmen');
+    if (auth.needsMigration()) throw new HttpError(403, 'Bitte die Seite neu laden. Danach das bisherige Passwort verwenden und einen Namen wählen.');
     const b = await readBody(req);
     const created = auth.createUser({ name: cleanName(b.name), password: cleanPassword(b.password), role: 'dom' });
     const s = auth.createSession(created.id);
@@ -520,7 +520,7 @@ function serveStatic(req, res, url) {
   const ext = path.extname(file);
   send(res, 200, fs.readFileSync(file), {
     'Content-Type': MIME[ext] || 'application/octet-stream',
-    'Cache-Control': ext === '.html' || rel === '/sw.js' ? 'no-cache' : 'public, max-age=3600',
+    'Cache-Control': ['.html', '.js', '.css', '.webmanifest'].includes(ext) || rel === '/sw.js' ? 'no-cache' : 'public, max-age=3600',
   });
 }
 
