@@ -1,7 +1,7 @@
 'use strict';
 
 /** Bei jedem Release hier und in package.json hochzählen – sichtbar unter Mehr / Login */
-const APP_VERSION = '1.4.0';
+const APP_VERSION = '1.4.1';
 
 const $app = document.getElementById('app');
 const S = {
@@ -198,7 +198,7 @@ function themeToggle() {
 
 async function boot() {
   applyTheme(currentTheme(), false);
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register(`/sw.js?v=${APP_VERSION}`).catch(() => {});
   try {
     await refreshState();
     if (S.authed) await reload();
