@@ -3,6 +3,9 @@
 Privates, selbst gehostetes Logbuch für zwei als PWA. Ein Passwort, ein Account, keine externen Abhängigkeiten. Hell- und Dunkelmodus.
 
 - Kalender, Liste mit Suche/Tag-Filter
+- **D/S**: Regeln, Positionen mit Bildern und Verfehlungen, jeweils mit Zeitstempel und aufklappbaren Revisionen
+- Papierkorb für gelöschte Kalender- und D/S-Einträge. Wiederherstellen oder endgültig löschen nur mit dem Recht Dom
+- Nutzer mit eigenem Passwort. Anmeldung nur mit dem Namen. Rechte **Dom** und **Sub**
 - Pro Eintrag: Bewertung (1–5), Höhepunkt (Gekommen / Nur gespielt), Tags (mit „+“ direkt neu anlegbar) und Notiz
 - Statistik: Übersicht, **Jahresansicht** mit Vorjahresvergleich (Tage, Ø/Monat, Abstände, Pausen, Monate, Tags) und **Jahresvergleich** über alle Jahre
 - **Passkey-Login** (Fingerabdruck/Gesicht/PIN) zusätzlich zum Passwort
@@ -27,7 +30,13 @@ pm2 start ecosystem.config.cjs   # Port 3007, Daten in /opt/lovetracker/data
 pm2 save
 ```
 
-Ohne PM2: `npm start`. Beim ersten Aufruf über HTTPS (oder `http://localhost:3007`) wird das Passwort festgelegt.
+Ohne PM2: `npm start`. Beim ersten Aufruf über HTTPS (oder `http://localhost:3007`) werden Name und Passwort festgelegt. Dieses erste Konto ist Dom. Weitere Nutzer legt Dom unter *Mehr → Nutzer* an.
+
+War die App schon mit einem gemeinsamen Passwort eingerichtet, erscheint beim nächsten Start *Konto übernehmen*: Name und das bisherige Passwort. Das Konto wird Dom, bestehende Passkeys bleiben daran gebunden.
+
+**Dom** darf löschen. Gelöschte Einträge liegen im Papierkorb, bis Dom sie wiederherstellt oder einzeln endgültig löscht. Den Papierkorb öffnet Dom, indem das Plus länger gedrückt wird. **Sub** darf Kalendereinträge, Regeln, Positionen und Verfehlungen anlegen und bearbeiten, aber nicht löschen und den Papierkorb nicht sehen.
+
+Bei einer Verfehlung setzt ein Datum unter *Eingelöst am* den Status automatisch auf eingelöst. Eingelöst geht auch ohne Datum.
 
 Konfiguration über Umgebungsvariablen (siehe `ecosystem.config.cjs`):
 
