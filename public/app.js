@@ -1,7 +1,7 @@
 'use strict';
 
 /** Bei jedem Release hier und in package.json hochzählen – sichtbar unter Mehr / Login */
-const APP_VERSION = '1.5.2';
+const APP_VERSION = '1.5.5';
 
 const $app = document.getElementById('app');
 const S = {
@@ -180,8 +180,13 @@ function currentTheme() {
 function applyTheme(mode, persist) {
   const theme = mode === 'light' ? 'light' : 'dark';
   document.documentElement.setAttribute('data-theme', theme);
+  document.documentElement.style.colorScheme = theme;
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.setAttribute('content', theme === 'light' ? '#f7f4ee' : '#161513');
+  const scheme = document.querySelector('meta[name="color-scheme"]');
+  if (scheme) scheme.setAttribute('content', theme);
+  const bar = document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');
+  if (bar) bar.setAttribute('content', theme === 'light' ? 'default' : 'black-translucent');
   if (persist) localStorage.setItem(THEME_KEY, theme);
   S.theme = theme;
 }
