@@ -1,7 +1,7 @@
 'use strict';
 
 /** Bei jedem Release hier und in package.json hochzählen – sichtbar unter Mehr / Login */
-const APP_VERSION = '1.4.1';
+const APP_VERSION = '1.4.2';
 
 const $app = document.getElementById('app');
 const S = {
@@ -626,7 +626,23 @@ function dsStats() {
       statStat(inYear.length ? `${Math.round((done / inYear.length) * 100)} %` : '–', 'eingelöst')),
     S.violYear !== 'all' && h('h2', null, `Monate ${S.violYear}`),
     S.violYear !== 'all' && barRows(months),
-    !inYear.length && h('p', { class: 'muted' }, 'Keine Verfehlungen in diesem Zeitraum'));
+    !inYear.length && h('p', { class: 'muted' }, 'Keine Verfehlungen in diesem Zeitraum'),
+    h('h2', null, 'Gekommen'),
+    cameStats());
+}
+
+function cameStats() {
+  const year = S.violYear && S.violYear !== 'all' ? S.violYear : String(new Date().getFullYear());
+  if (year < '2027') {
+    return h('p', { class: 'muted' }, 'Wer gekommen ist, wird erst ab 2027 gezählt. Für frühere Einträge fehlt diese Angabe.');
+  }
+  const rows = S.users.map((u) => {
+    const n = S.entries.filter((e) => e.date.startsWith(year) && (e.came || []).includes(u.id)).length;
+    return [u.name, n];
+  });
+  return h('div', null,
+    h('p', { class: 'muted' }, `Einträge ${year}, bei denen die Person als gekommen markiert ist.`),
+    barRows(rows.length ? rows : [['–', 0]]));
 }
 
 function overviewStats(dates) {
@@ -764,8 +780,12 @@ function settingsView() {
     h('p', { class: 'who' }, S.user ? `Angemeldet als ${S.user.name}` : ''),
     isDom() && h('h2', null, 'Nutzer'),
     isDom() && usersCard(),
-    h('h2', null, 'Passkeys'), passkeyCard(),
-    h('h2', null, 'Passwort ändern'), passwordCard(),
+    h('h2', null, 'Mein Konto'),
+    h('details', { class: 'card account' },
+      h('summary', null, `${S.user?.name || 'Konto'} · Passkey und Passwort`),
+      h('div', { class: 'account-body' },
+        h('h2', null, 'Passkeys'), passkeyCard(),
+        h('h2', null, 'Passwort ändern'), passwordCard())),
     h('h2', null, 'Darstellung'),
     h('div', { class: 'card row' },
       h('div', null, h('b', null, 'Hell / Dunkel'), h('div', { class: 'muted' }, 'Nur auf diesem Gerät gespeichert')),
