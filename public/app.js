@@ -476,7 +476,7 @@ function monthCalView() {
       h('button', { onclick: nav(1), 'aria-label': 'Nächster Monat' }, icon('chevronR', 18))),
     h('div', { class: 'grid' }, cells),
     h('h2', { class: 'plain' }, fmtDate(S.selected)),
-    h('div', { class: 'cal-entries' }, sel.length ? sel.map(entryCard) : h('p', { class: 'muted' }, 'Kein Eintrag an diesem Tag')));
+    h('div', { class: 'cal-entries' }, sel.length ? sel.map((e) => entryCard(e)) : h('p', { class: 'muted' }, 'Kein Eintrag an diesem Tag')));
 }
 
 function entryMeta(e) {
@@ -490,7 +490,7 @@ function entryMeta(e) {
 
 function entryCard(e, showDate) {
   return h('button', { class: 'entry', onclick: () => openEditor(e) },
-    showDate && h('div', { class: 'd' }, fmtDate(e.date)),
+    showDate === true && h('div', { class: 'd' }, fmtDate(e.date)),
     h('div', { class: 'chips' }, e.tags.map(tagById).filter(Boolean).map((t) => h('span', { class: 'chip sm' }, tagLabel(t))), entryMeta(e)),
     e.note && h('div', { class: 'n' }, e.note));
 }
