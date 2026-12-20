@@ -6,6 +6,8 @@ Privates, selbst gehostetes Logbuch für zwei als PWA. Ein Passwort, ein Account
 - **D/S**: Regeln, Positionen mit Bildern und Verfehlungen, jeweils mit Zeitstempel und aufklappbaren Revisionen
 - Papierkorb für gelöschte Kalender- und D/S-Einträge. Wiederherstellen oder endgültig löschen nur mit dem Recht Dom
 - Nutzer mit eigenem Passwort. Anmeldung nur mit dem Namen. Rechte **Dom** und **Sub**
+- Pro Kalendereintrag lässt sich ankreuzen, wer gekommen ist
+- Statistik zu Verfehlungen: Anzahl im Jahr, davon eingelöst und offen
 - Pro Eintrag: Bewertung (1–5), Höhepunkt (Gekommen / Nur gespielt), Tags (mit „+“ direkt neu anlegbar) und Notiz
 - Statistik: Übersicht, **Jahresansicht** mit Vorjahresvergleich (Tage, Ø/Monat, Abstände, Pausen, Monate, Tags) und **Jahresvergleich** über alle Jahre
 - **Passkey-Login** (Fingerabdruck/Gesicht/PIN) zusätzlich zum Passwort
