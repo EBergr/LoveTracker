@@ -19,6 +19,7 @@
   --accent-ink: #e8b4bc;
   --on-accent: #1a1214;
   --theme-meta: #161513;
+  color-scheme: dark;
 }
 html[data-theme="light"] {
   --bg: #f7f4ee;
@@ -34,6 +35,7 @@ html[data-theme="light"] {
   --ok: #16a34a;
   --danger: #dc2626;
   --theme-meta: #f7f4ee;
+  color-scheme: light;
 }
 @media (prefers-color-scheme: light) {
   html:not([data-theme]) {
@@ -50,6 +52,7 @@ html[data-theme="light"] {
     --ok: #16a34a;
     --danger: #dc2626;
     --theme-meta: #f7f4ee;
+    color-scheme: light;
   }
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -70,6 +73,17 @@ html, body {
 }
 body { min-height: 100dvh; min-height: 100vh; }
 body.sheet-open { overflow: hidden; }
+body::before {
+  content: "";
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--safe-t);
+  background: var(--bg);
+  pointer-events: none;
+  z-index: 30;
+}
 #app {
   max-width: 720px;
   margin: 0 auto;
