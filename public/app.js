@@ -1,7 +1,7 @@
 'use strict';
 
 /** Bei jedem Release hier und in package.json hochzählen – sichtbar unter Mehr / Login */
-const APP_VERSION = '1.5.0';
+const APP_VERSION = '1.5.1';
 
 const $app = document.getElementById('app');
 const S = {
@@ -12,6 +12,7 @@ const S = {
   tab: 'cal', month: firstOfMonth(new Date()), selected: iso(new Date()),
   filterTag: '', search: '', dsSearch: '', statTab: 'overview', year: '', passkeys: false,
   theme: 'dark', calZoom: 'month', // 'month' | 'year'
+  calScope: 'day', // 'day' | 'month'
   dsTab: 'regeln', violFilter: 'open', violSearch: '', violYear: '', violMonth: '', trash: false,
   passkeyReady: null,
   version: APP_VERSION,
@@ -66,6 +67,7 @@ const ICO = {
   circles: ['M8.5 14.5A2.5 2.5 0 1 0 8.5 9.5a2.5 2.5 0 0 0 0 5z', 'M15.5 9.5A2.5 2.5 0 1 0 15.5 4.5a2.5 2.5 0 0 0 0 5z', 'M15.5 19.5A2.5 2.5 0 1 0 15.5 14.5a2.5 2.5 0 0 0 0 5z'],
   chevronL: ['m15 18-6-6 6-6'],
   chevronR: ['m9 18 6-6-6-6'],
+  swap: ['m17 2 4 4-4 4', 'M3 11v-1a4 4 0 0 1 4-4h14', 'm7 22-4-4 4-4', 'M21 13v1a4 4 0 0 1-4 4H3'],
   download: ['M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4', 'm7 10 5 5 5-5', 'M12 15V3'],
   upload: ['M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4', 'm17 8-5-5-5 5', 'M12 3v12'],
   logout: ['M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4', 'm16 17 5-5-5-5', 'M21 12H9'],
@@ -203,15 +205,22 @@ document.addEventListener('touchstart', (e) => {
   touchStartY = e.touches[0].clientY;
 }, { passive: true });
 document.addEventListener('touchmove', (e) => {
-  if (e.target.closest?.('.scroll, .dlg-body, #app, .cal-entries')) {
-    const dx = Math.abs(e.touches[0].clientX - touchStartX);
-    const dy = Math.abs(e.touches[0].clientY - touchStartY);
-    if (dx > dy && dx > 6 && !e.target.closest('.scroll')) e.preventDefault();
+  const touch = e.touches[0];
+  if (!touch) return;
+  const dx = touch.clientX - touchStartX;
+  const dy = touch.clientY - touchStartY;
+  if (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > 6 && !e.target.closest?.('.scroll')) {
+    e.preventDefault();
     return;
   }
-  const dx = Math.abs(e.touches[0].clientX - touchStartX);
-  const dy = Math.abs(e.touches[0].clientY - touchStartY);
-  if (dx > dy) e.preventDefault();
+  const scroller = e.target.closest?.('.scroll, .dlg-body, .cal-entries, #app');
+  if (!scroller || scroller.scrollHeight <= scroller.clientHeight + 1) {
+    if (Math.abs(dy) > 2) e.preventDefault();
+    return;
+  }
+  const atTop = scroller.scrollTop <= 0;
+  const atBottom = scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 1;
+  if ((dy > 0 && atTop) || (dy < 0 && atBottom)) e.preventDefault();
 }, { passive: false });
 
 async function boot() {
@@ -569,11 +578,15 @@ function monthCalView() {
     const mark = n ? h('span', { class: 'dot' }, icon('heart', 10), n > 1 ? h('span', { class: 'n' }, `×${n}`) : null) : h('span', { class: 'dot' });
     cells.push(h('button', {
       class: `day${n ? ' has' : ''}${ds === today ? ' today' : ''}${ds === S.selected ? ' sel' : ''}`,
-      onclick: () => { S.selected = ds; render(); },
+      onclick: () => { S.selected = ds; S.calScope = 'day'; render(); },
     }, h('span', null, d), mark));
   }
   const nav = (delta) => () => { S.month = new Date(y, m + delta, 1); render(); };
   const sel = entriesOn(S.selected);
+  const monthList = S.calScope === 'month';
+  const shown = monthList
+    ? S.entries.filter((e) => e.date.startsWith(monthPrefix))
+    : sel;
 
   return h('div', { class: 'cal-month' },
     h('div', { class: 'cal-head' },
@@ -588,8 +601,19 @@ function monthCalView() {
         h('div', null, 'Zur Jahresübersicht'))),
       h('button', { onclick: nav(1), 'aria-label': 'Nächster Monat' }, icon('chevronR', 18))),
     h('div', { class: 'grid' }, cells),
-    h('h2', { class: 'plain' }, fmtDate(S.selected)),
-    h('div', { class: 'cal-entries' }, sel.length ? sel.map((e) => entryCard(e)) : h('p', { class: 'muted' }, 'Kein Eintrag an diesem Tag')));
+    h('div', { class: 'cal-daybar' },
+      h('h2', { class: 'plain' }, monthList ? `${MONTHS[m]} ${y}` : fmtDate(S.selected)),
+      h('button', {
+        type: 'button',
+        class: 'cal-swap' + (monthList ? ' on' : ''),
+        title: monthList ? 'Einträge des Tages' : 'Alle Einträge des Monats',
+        'aria-label': monthList ? 'Einträge des Tages' : 'Alle Einträge des Monats',
+        'aria-pressed': monthList ? 'true' : 'false',
+        onclick: () => { S.calScope = monthList ? 'day' : 'month'; render(); },
+      }, icon('swap', 18))),
+    h('div', { class: 'cal-entries' }, shown.length
+      ? shown.map((e) => entryCard(e, monthList))
+      : h('p', { class: 'muted' }, monthList ? 'Kein Eintrag in diesem Monat' : 'Kein Eintrag an diesem Tag')));
 }
 
 function entryMeta(e) {
