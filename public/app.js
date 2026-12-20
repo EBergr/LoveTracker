@@ -1,7 +1,7 @@
 'use strict';
 
 /** Bei jedem Release hier und in package.json hochzählen – sichtbar unter Mehr / Login */
-const APP_VERSION = '1.4.3';
+const APP_VERSION = '1.4.4';
 
 const $app = document.getElementById('app');
 const S = {
@@ -778,14 +778,8 @@ function settingsView() {
 
   return h('div', null, h('h1', null, 'Mehr'),
     h('p', { class: 'who' }, S.user ? `Angemeldet als ${S.user.name}` : ''),
-    isDom() && h('h2', null, 'Nutzer'),
-    isDom() && usersCard(),
-    h('h2', null, 'Mein Konto'),
-    h('details', { class: 'card account' },
-      h('summary', null, `${S.user?.name || 'Konto'} · Passkey und Passwort`),
-      h('div', { class: 'account-body' },
-        h('h2', null, 'Passkeys'), passkeyCard(),
-        h('h2', null, 'Passwort ändern'), passwordCard())),
+    h('h2', null, 'Nutzer'),
+    usersCard(),
     h('h2', null, 'Darstellung'),
     h('div', { class: 'card row' },
       h('div', null, h('b', null, 'Hell / Dunkel'), h('div', { class: 'muted' }, 'Nur auf diesem Gerät gespeichert')),
@@ -1235,16 +1229,35 @@ function trashView() {
   return wrap;
 }
 
+function accountFold() {
+  return h('details', { class: 'account' },
+    h('summary', null, 'Passkey und Passwort'),
+    h('div', { class: 'account-body' },
+      h('h2', null, 'Passkeys'), passkeyCard(),
+      h('h2', null, 'Passwort ändern'), passwordCard()));
+}
+
+function userCard(u, edit) {
+  const own = !!(S.user && u.id === S.user.id);
+  return h('div', { class: 'card user-card' + (own ? ' own' : '') },
+    h('div', { class: 'user-head' },
+      h('div', null, h('b', null, u.name), h('div', { class: 'role' }, u.role === 'dom' ? 'Dom' : 'Sub'),
+        own ? h('div', { class: 'muted' }, 'Du') : null),
+      edit),
+    own ? accountFold() : null);
+}
+
 function usersCard() {
   const box = h('div', { class: 'stack' });
+  if (!isDom()) {
+    if (S.user) box.append(userCard(S.user, null));
+    return box;
+  }
   const load = async () => {
     try {
       const users = await api('GET', '/api/users');
       box.replaceChildren(
-        ...users.map((u) => h('div', { class: 'card user-card' },
-          h('div', null, h('b', null, u.name), h('div', { class: 'role' }, u.role === 'dom' ? 'Dom' : 'Sub'),
-            u.id === S.user.id ? h('div', { class: 'muted' }, 'Du') : null),
-          h('button', { class: 'btn small fit', onclick: () => openUserEditor(u, load) }, 'Bearbeiten'))),
+        ...users.map((u) => userCard(u, h('button', { class: 'btn small fit', onclick: () => openUserEditor(u, load) }, 'Bearbeiten'))),
         h('button', { class: 'btn block', onclick: () => openUserEditor(null, load) }, 'Nutzer hinzufügen'),
         h('div', { class: 'card' },
           h('div', null, h('b', null, 'Dom'), h('div', { class: 'muted' }, 'Bearbeiten, löschen, Papierkorb und Nutzerverwaltung.')),
