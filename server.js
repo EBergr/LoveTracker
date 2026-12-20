@@ -594,9 +594,16 @@ function serveStatic(req, res, url) {
     return send(res, 404, 'Not found', { 'Content-Type': 'text/plain; charset=utf-8' });
   }
   const ext = path.extname(file);
-  send(res, 200, fs.readFileSync(file), {
+  let body = fs.readFileSync(file);
+  if (rel === '/index.html') {
+    body = Buffer.from(body.toString('utf8')
+      .replace('href="/style.css"', `href="/style.css?v=${APP_VERSION}"`)
+      .replace('src="/theme.js"', `src="/theme.js?v=${APP_VERSION}"`)
+      .replace('src="/app.js"', `src="/app.js?v=${APP_VERSION}"`));
+  }
+  send(res, 200, body, {
     'Content-Type': MIME[ext] || 'application/octet-stream',
-    'Cache-Control': ['.html', '.js', '.css', '.webmanifest'].includes(ext) || rel === '/sw.js' ? 'no-cache' : 'public, max-age=3600',
+    'Cache-Control': 'no-store',
   });
 }
 
