@@ -5,8 +5,8 @@ const path = require('node:path');
 const { db, tx } = require('./lib/db');
 const auth = require('./lib/auth');
 const importer = require('./lib/importer');
+const store = require('./lib/store');
 const { csvEscape } = require('./lib/csv');
-const crypto = require('node:crypto');
 const webauthn = require('./lib/webauthn');
 
 const APP_VERSION = (() => {
@@ -25,7 +25,7 @@ const MIME = {
 };
 
 const SECURITY = {
-  'Content-Security-Policy': "default-src 'self'; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'",
+  'Content-Security-Policy': "default-src 'self'; img-src 'self' data: blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'",
   'X-Content-Type-Options': 'nosniff',
   'X-Frame-Options': 'DENY',
   'Referrer-Policy': 'no-referrer',
@@ -69,15 +69,33 @@ const sessionCookie = (req, token, maxAge) =>
   `sid=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${maxAge}${isHttps(req) ? '; Secure' : ''}`;
 const clientIp = (req) => req.headers['cf-connecting-ip'] || req.headers['x-forwarded-for']?.split(',')[0].trim() || req.socket.remoteAddress;
 
-// ---------- Datenzugriff ----------
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
+const IMAGE_MIME = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
+
+function requireDom(user) {
+  if (!user || user.role !== 'dom') throw new HttpError(403, 'Keine Berechtigung');
+}
+
+function cleanName(name) {
+  const n = String(name ?? '').trim().slice(0, 40);
+  if (n.length < 1) throw new HttpError(400, 'Name fehlt');
+  return n;
+}
+function cleanPassword(pw) {
+  if (typeof pw !== 'string' || pw.length < 8) throw new HttpError(400, 'Passwort: mindestens 8 Zeichen');
+  return pw;
+}
+function cleanRole(role) {
+  if (role !== 'dom' && role !== 'sub') throw new HttpError(400, 'Recht muss Dom oder Sub sein');
+  return role;
+}
 
 function allData() {
   const tags = db.prepare('SELECT id,name,emoji,sort FROM tags ORDER BY sort,id').all();
   const links = db.prepare('SELECT entry_id,tag_id FROM entry_tags').all();
   const byEntry = new Map();
   for (const l of links) (byEntry.get(l.entry_id) || byEntry.set(l.entry_id, []).get(l.entry_id)).push(l.tag_id);
-  const entries = db.prepare('SELECT id,date,note,rating,climax,source FROM entries ORDER BY date DESC,id DESC').all()
+  const entries = db.prepare('SELECT id,date,note,rating,climax,source,created_at,updated_at FROM entries WHERE deleted_at IS NULL ORDER BY date DESC,id DESC').all()
     .map((e) => ({ ...e, tags: byEntry.get(e.id) || [] }));
   return { tags, entries };
 }
@@ -94,18 +112,23 @@ function validateEntry(b) {
   return { date: b.date, note, rating, climax, tagIds: tagIds.filter((t) => known.has(t)) };
 }
 
-function saveEntry(id, b) {
+function saveEntry(id, b, userId) {
   const { date, note, rating, climax, tagIds } = validateEntry(b);
   return tx(() => {
+    const t = new Date().toISOString();
     if (id == null) {
-      id = Number(db.prepare("INSERT INTO entries(date,note,rating,climax,source) VALUES(?,?,?,?,'manual')").run(date, note, rating, climax).lastInsertRowid);
+      id = Number(db.prepare("INSERT INTO entries(date,note,rating,climax,source,created_by,updated_at,updated_by) VALUES(?,?,?,?,'manual',?,?,?)")
+        .run(date, note, rating, climax, userId, t, userId).lastInsertRowid);
     } else {
-      const r = db.prepare('UPDATE entries SET date=?,note=?,rating=?,climax=? WHERE id=?').run(date, note, rating, climax, id);
-      if (!r.changes) throw new HttpError(404, 'Eintrag nicht gefunden');
+      const cur = db.prepare('SELECT * FROM entries WHERE id=? AND deleted_at IS NULL').get(id);
+      if (!cur) throw new HttpError(404, 'Eintrag nicht gefunden');
+      store.addRevision('entry', id, userId, store.entrySnap(cur));
+      db.prepare('UPDATE entries SET date=?,note=?,rating=?,climax=?,updated_at=?,updated_by=? WHERE id=?')
+        .run(date, note, rating, climax, t, userId, id);
       db.prepare('DELETE FROM entry_tags WHERE entry_id=?').run(id);
     }
     const ins = db.prepare('INSERT INTO entry_tags(entry_id,tag_id) VALUES(?,?)');
-    for (const t of tagIds) ins.run(id, t);
+    for (const tag of tagIds) ins.run(id, tag);
     return { id };
   });
 }
@@ -116,19 +139,41 @@ function validateTag(b) {
   return { name, emoji: String(b.emoji ?? '').trim().slice(0, 16), sort: Number.isFinite(+b.sort) ? +b.sort : 100 };
 }
 
-// ---------- Passkeys ----------
-const challenges = new Map(); // cid -> { challenge, purpose, exp }
+function validateRule(b) {
+  const title = String(b.title ?? '').trim().slice(0, 120);
+  if (!title) throw new HttpError(400, 'Titel fehlt');
+  return { title, body: String(b.body ?? '').trim().slice(0, 8000) };
+}
+function validatePosition(b) {
+  const title = String(b.title ?? '').trim().slice(0, 120);
+  if (!title) throw new HttpError(400, 'Name fehlt');
+  return { title, body: String(b.body ?? '').trim().slice(0, 8000) };
+}
+function validateViolation(b) {
+  if (!ISO.test(String(b.date)) || isNaN(Date.parse(b.date))) throw new HttpError(400, 'Ungültiges Datum');
+  const reason = String(b.reason ?? '').trim().slice(0, 2000);
+  if (!reason) throw new HttpError(400, 'Grund fehlt');
+  const punishment = String(b.punishment ?? '').trim().slice(0, 2000);
+  let redeemed = b.redeemed_on == null || b.redeemed_on === '' ? null : String(b.redeemed_on);
+  if (redeemed && (!ISO.test(redeemed) || isNaN(Date.parse(redeemed)))) throw new HttpError(400, 'Ungültiges Einlösedatum');
+  let status = b.status === 'redeemed' ? 'redeemed' : 'open';
+  if (redeemed) status = 'redeemed';
+  if (status === 'open') redeemed = null;
+  return { date: b.date, reason, punishment, status, redeemed_on: redeemed };
+}
+
+const challenges = new Map();
 function newChallenge(purpose) {
-  const now = Date.now();
-  for (const [k, v] of challenges) if (v.exp < now) challenges.delete(k);
-  const cid = crypto.randomBytes(16).toString('hex');
-  const challenge = crypto.randomBytes(32);
-  challenges.set(cid, { challenge, purpose, exp: now + 5 * 60_000 });
+  const nowMs = Date.now();
+  for (const [k, v] of challenges) if (v.exp < nowMs) challenges.delete(k);
+  const cid = require('node:crypto').randomBytes(16).toString('hex');
+  const challenge = require('node:crypto').randomBytes(32);
+  challenges.set(cid, { challenge, purpose, exp: nowMs + 5 * 60_000 });
   return { cid, challenge };
 }
 function takeChallenge(cid, purpose) {
   const c = challenges.get(cid);
-  challenges.delete(cid); // einmalig verwendbar
+  challenges.delete(cid);
   if (!c || c.purpose !== purpose || c.exp < Date.now()) throw new HttpError(400, 'Challenge abgelaufen – bitte erneut versuchen');
   return c.challenge;
 }
@@ -137,54 +182,82 @@ function rpInfo(req) {
   const origin = process.env.ORIGIN || `${proto}://${req.headers['x-forwarded-host'] || req.headers.host}`;
   return { origin, rpId: process.env.RP_ID || new URL(origin).hostname };
 }
-function userHandle() {
-  let h = require('./lib/db').getSetting('user_handle');
-  if (!h) { h = crypto.randomBytes(16).toString('base64url'); require('./lib/db').setSetting('user_handle', h); }
-  return h;
+
+function domCount() {
+  return db.prepare("SELECT COUNT(*) AS n FROM users WHERE role='dom'").get().n;
 }
 
-// ---------- Routen ----------
 async function api(req, res, url) {
   const m = req.method;
   const p = url.pathname;
   const token = cookies(req).sid;
-  const authed = auth.validSession(token);
+  const user = auth.sessionUser(token);
+  const authed = !!user;
   const ip = clientIp(req);
 
   if (p === '/api/state' && m === 'GET') {
     return json(res, {
-      setup: auth.isSetup(), authed, passkeys: !!db.prepare('SELECT 1 FROM passkeys LIMIT 1').get(),
+      setup: auth.isSetup(),
+      migrate: auth.needsMigration(),
+      authed,
+      user: user ? { id: user.id, name: user.name, role: user.role } : null,
+      users: auth.isSetup() ? auth.listLoginUsers() : [],
+      passkeys: !!db.prepare('SELECT 1 FROM passkeys LIMIT 1').get(),
       version: APP_VERSION,
     });
   }
 
-  if (m !== 'GET' && !String(req.headers['content-type'] || '').startsWith('application/json') && !(m === 'DELETE')) {
+  const imageGet = /^\/api\/images\/(\d+)$/.exec(p);
+  if (imageGet && m === 'GET') {
+    if (!authed) throw new HttpError(401, 'Nicht angemeldet');
+    const img = store.imageBlob(+imageGet[1]);
+    if (!img) throw new HttpError(404, 'Bild nicht gefunden');
+    return send(res, 200, Buffer.from(img.data), { 'Content-Type': img.mime, 'Cache-Control': 'private, max-age=3600' });
+  }
+
+  if (m !== 'GET' && !String(req.headers['content-type'] || '').startsWith('application/json') && m !== 'DELETE') {
     throw new HttpError(415, 'JSON erwartet');
   }
 
   if (p === '/api/setup' && m === 'POST') {
     if (auth.isSetup()) throw new HttpError(403, 'Bereits eingerichtet');
-    const { password } = await readBody(req);
-    if (typeof password !== 'string' || password.length < 8) throw new HttpError(400, 'Passwort: mindestens 8 Zeichen');
-    auth.setPassword(password);
-    const s = auth.createSession();
+    if (auth.needsMigration()) throw new HttpError(403, 'Bitte zuerst das bestehende Konto übernehmen');
+    const b = await readBody(req);
+    const created = auth.createUser({ name: cleanName(b.name), password: cleanPassword(b.password), role: 'dom' });
+    const s = auth.createSession(created.id);
+    return json(res, { ok: true }, 200, { 'Set-Cookie': sessionCookie(req, s.token, s.maxAge) });
+  }
+
+  if (p === '/api/migrate' && m === 'POST') {
+    if (!auth.needsMigration()) throw new HttpError(403, 'Keine Übernahme nötig');
+    if (auth.rateLimited(ip)) throw new HttpError(429, 'Zu viele Versuche – bitte eine Minute warten');
+    const b = await readBody(req);
+    if (!auth.checkLegacyPassword(String(b.password ?? ''))) {
+      auth.noteFail(ip);
+      throw new HttpError(401, 'Falsches Passwort');
+    }
+    auth.clearFails(ip);
+    const created = auth.createUser({ name: cleanName(b.name), password: cleanPassword(b.password), role: 'dom' });
+    db.prepare('UPDATE passkeys SET user_id=? WHERE user_id IS NULL').run(created.id);
+    const s = auth.createSession(created.id);
     return json(res, { ok: true }, 200, { 'Set-Cookie': sessionCookie(req, s.token, s.maxAge) });
   }
 
   if (p === '/api/login' && m === 'POST') {
     if (auth.rateLimited(ip)) throw new HttpError(429, 'Zu viele Versuche – bitte eine Minute warten');
-    const { password } = await readBody(req);
-    if (typeof password !== 'string' || !auth.checkPassword(password)) {
+    const b = await readBody(req);
+    const id = Number(b.userId);
+    if (!auth.checkUserPassword(id, String(b.password ?? ''))) {
       auth.noteFail(ip);
       throw new HttpError(401, 'Falsches Passwort');
     }
     auth.clearFails(ip);
-    const s = auth.createSession();
+    const s = auth.createSession(id);
     return json(res, { ok: true }, 200, { 'Set-Cookie': sessionCookie(req, s.token, s.maxAge) });
   }
 
   if (p === '/api/passkey/login-options' && m === 'POST') {
-    const ids = db.prepare('SELECT id FROM passkeys').all().map((r) => r.id);
+    const ids = db.prepare('SELECT id FROM passkeys WHERE user_id IS NOT NULL').all().map((r) => r.id);
     if (!ids.length) throw new HttpError(404, 'Kein Passkey eingerichtet');
     const { cid, challenge } = newChallenge('login');
     return json(res, { cid, options: { challenge: webauthn.b64u(challenge), rpId: rpInfo(req).rpId, allowCredentials: ids } });
@@ -192,27 +265,29 @@ async function api(req, res, url) {
   if (p === '/api/passkey/login' && m === 'POST') {
     if (auth.rateLimited(ip)) throw new HttpError(429, 'Zu viele Versuche – bitte eine Minute warten');
     const { cid, credential } = await readBody(req);
+    let userId;
     try {
       const challenge = takeChallenge(String(cid), 'login');
       const row = db.prepare('SELECT * FROM passkeys WHERE id=?').get(String(credential?.id));
-      if (!row) throw new HttpError(401, 'Unbekannter Passkey');
+      if (!row || !row.user_id) throw new HttpError(401, 'Unbekannter Passkey');
       const { origin, rpId } = rpInfo(req);
       const r = webauthn.verifyAssertion(credential, { challenge, origin, rpId, publicKey: row.public_key });
       if (row.sign_count > 0 && r.signCount > 0 && r.signCount <= row.sign_count) throw new HttpError(401, 'Passkey-Zähler ungültig');
       db.prepare('UPDATE passkeys SET sign_count=? WHERE id=?').run(Math.max(r.signCount, row.sign_count), row.id);
+      userId = row.user_id;
     } catch (e) {
       auth.noteFail(ip);
       throw e instanceof HttpError ? e : new HttpError(401, e.message);
     }
     auth.clearFails(ip);
-    const s2 = auth.createSession();
+    const s2 = auth.createSession(userId);
     return json(res, { ok: true }, 200, { 'Set-Cookie': sessionCookie(req, s2.token, s2.maxAge) });
   }
 
   if (!authed) throw new HttpError(401, 'Nicht angemeldet');
 
   if (p === '/api/passkeys' && m === 'GET') {
-    return json(res, db.prepare('SELECT id,name,created_at FROM passkeys ORDER BY created_at').all());
+    return json(res, db.prepare('SELECT id,name,created_at FROM passkeys WHERE user_id=? ORDER BY created_at').all(user.id));
   }
   if (p === '/api/passkey/register-options' && m === 'POST') {
     const { cid, challenge } = newChallenge('register');
@@ -221,8 +296,8 @@ async function api(req, res, url) {
       cid,
       options: {
         challenge: webauthn.b64u(challenge), rp: { id: rpId, name: 'LoveTracker' },
-        user: { id: userHandle(), name: 'lovetracker', displayName: 'LoveTracker' },
-        excludeCredentials: db.prepare('SELECT id FROM passkeys').all().map((r) => r.id),
+        user: { id: user.handle, name: user.name, displayName: user.name },
+        excludeCredentials: db.prepare('SELECT id FROM passkeys WHERE user_id=?').all(user.id).map((r) => r.id),
       },
     });
   }
@@ -233,13 +308,13 @@ async function api(req, res, url) {
     let r;
     try { r = webauthn.verifyRegistration(response || {}, { challenge, origin, rpId }); }
     catch (e) { throw new HttpError(400, e.message); }
-    db.prepare('INSERT OR REPLACE INTO passkeys(id,public_key,alg,sign_count,name) VALUES(?,?,?,?,?)')
-      .run(r.id, r.publicKey, r.alg, r.signCount, String(name || 'Passkey').trim().slice(0, 60) || 'Passkey');
+    db.prepare('INSERT OR REPLACE INTO passkeys(id,public_key,alg,sign_count,name,user_id) VALUES(?,?,?,?,?,?)')
+      .run(r.id, r.publicKey, r.alg, r.signCount, String(name || 'Passkey').trim().slice(0, 60) || 'Passkey', user.id);
     return json(res, { ok: true }, 201);
   }
   const mt0 = /^\/api\/passkeys\/([\w-]+)$/.exec(p);
   if (mt0 && m === 'DELETE') {
-    db.prepare('DELETE FROM passkeys WHERE id=?').run(mt0[1]);
+    db.prepare('DELETE FROM passkeys WHERE id=? AND user_id=?').run(mt0[1], user.id);
     return json(res, { ok: true });
   }
 
@@ -250,21 +325,58 @@ async function api(req, res, url) {
 
   if (p === '/api/password' && m === 'POST') {
     const { old, password } = await readBody(req);
-    if (!auth.checkPassword(String(old ?? ''))) throw new HttpError(403, 'Altes Passwort stimmt nicht');
-    if (typeof password !== 'string' || password.length < 8) throw new HttpError(400, 'Neues Passwort: mindestens 8 Zeichen');
-    auth.setPassword(password);
-    auth.destroyAllSessions();
-    const s = auth.createSession();
+    if (!auth.checkUserPassword(user.id, String(old ?? ''))) throw new HttpError(403, 'Altes Passwort stimmt nicht');
+    auth.setUserPassword(user.id, cleanPassword(password));
+    auth.destroyUserSessions(user.id);
+    const s = auth.createSession(user.id);
     return json(res, { ok: true }, 200, { 'Set-Cookie': sessionCookie(req, s.token, s.maxAge) });
+  }
+
+  if (p === '/api/users' && m === 'GET') {
+    requireDom(user);
+    return json(res, db.prepare('SELECT id, name, role, created_at FROM users ORDER BY name COLLATE NOCASE').all());
+  }
+  if (p === '/api/users' && m === 'POST') {
+    requireDom(user);
+    const b = await readBody(req);
+    try {
+      const created = auth.createUser({ name: cleanName(b.name), password: cleanPassword(b.password), role: cleanRole(b.role) });
+      return json(res, created, 201);
+    } catch (e) {
+      if (String(e.message).includes('UNIQUE')) throw new HttpError(400, 'Name ist schon vergeben');
+      throw e;
+    }
+  }
+  let mt = /^\/api\/users\/(\d+)$/.exec(p);
+  if (mt && m === 'PUT') {
+    requireDom(user);
+    const id = +mt[1];
+    const target = auth.getUser(id);
+    if (!target) throw new HttpError(404, 'Nutzer nicht gefunden');
+    const b = await readBody(req);
+    const name = cleanName(b.name ?? target.name);
+    const role = b.role == null ? target.role : cleanRole(b.role);
+    if (target.role === 'dom' && role !== 'dom' && domCount() < 2) throw new HttpError(400, 'Mindestens ein Dom muss bleiben');
+    try { db.prepare('UPDATE users SET name=?, role=? WHERE id=?').run(name, role, id); }
+    catch (e) {
+      if (String(e.message).includes('UNIQUE')) throw new HttpError(400, 'Name ist schon vergeben');
+      throw e;
+    }
+    if (b.password) {
+      auth.setUserPassword(id, cleanPassword(b.password));
+      auth.destroyUserSessions(id);
+    }
+    return json(res, auth.getUser(id));
   }
 
   if (p === '/api/data' && m === 'GET') return json(res, allData());
 
-  if (p === '/api/entries' && m === 'POST') return json(res, saveEntry(null, await readBody(req)), 201);
-  let mt = /^\/api\/entries\/(\d+)$/.exec(p);
-  if (mt && m === 'PUT') return json(res, saveEntry(+mt[1], await readBody(req)));
+  if (p === '/api/entries' && m === 'POST') return json(res, saveEntry(null, await readBody(req), user.id), 201);
+  mt = /^\/api\/entries\/(\d+)$/.exec(p);
+  if (mt && m === 'PUT') return json(res, saveEntry(+mt[1], await readBody(req), user.id));
   if (mt && m === 'DELETE') {
-    db.prepare('DELETE FROM entries WHERE id=?').run(+mt[1]);
+    requireDom(user);
+    if (!store.softDelete('entry', +mt[1], user.id)) throw new HttpError(404, 'Eintrag nicht gefunden');
     return json(res, { ok: true });
   }
 
@@ -280,7 +392,91 @@ async function api(req, res, url) {
     return json(res, { ok: true });
   }
   if (mt && m === 'DELETE') {
+    requireDom(user);
     db.prepare('DELETE FROM tags WHERE id=?').run(+mt[1]);
+    return json(res, { ok: true });
+  }
+
+  if (p === '/api/ds' && m === 'GET') {
+    return json(res, { rules: store.listRules(), positions: store.listPositions(), violations: store.listViolations() });
+  }
+  if (p === '/api/revisions' && m === 'GET') {
+    const entity = url.searchParams.get('entity');
+    const id = Number(url.searchParams.get('id'));
+    if (!['rule', 'position', 'violation', 'entry'].includes(entity) || !Number.isInteger(id)) throw new HttpError(400, 'Ungültige Revision');
+    return json(res, store.revisionsOf(entity, id));
+  }
+
+  if (p === '/api/rules' && m === 'POST') return json(res, store.saveRule(null, validateRule(await readBody(req)), user.id), 201);
+  mt = /^\/api\/rules\/(\d+)$/.exec(p);
+  if (mt && m === 'PUT') {
+    const r = store.saveRule(+mt[1], validateRule(await readBody(req)), user.id);
+    if (!r) throw new HttpError(404, 'Regel nicht gefunden');
+    return json(res, r);
+  }
+  if (mt && m === 'DELETE') {
+    requireDom(user);
+    if (!store.softDelete('rule', +mt[1], user.id)) throw new HttpError(404, 'Regel nicht gefunden');
+    return json(res, { ok: true });
+  }
+
+  if (p === '/api/positions' && m === 'POST') return json(res, store.savePosition(null, validatePosition(await readBody(req)), user.id), 201);
+  mt = /^\/api\/positions\/(\d+)$/.exec(p);
+  if (mt && m === 'PUT') {
+    const r = store.savePosition(+mt[1], validatePosition(await readBody(req)), user.id);
+    if (!r) throw new HttpError(404, 'Position nicht gefunden');
+    return json(res, r);
+  }
+  if (mt && m === 'DELETE') {
+    requireDom(user);
+    if (!store.softDelete('position', +mt[1], user.id)) throw new HttpError(404, 'Position nicht gefunden');
+    return json(res, { ok: true });
+  }
+  mt = /^\/api\/positions\/(\d+)\/images$/.exec(p);
+  if (mt && m === 'POST') {
+    const b = await readBody(req, 12 * 1024 * 1024);
+    const mime = String(b.mime || '');
+    if (!IMAGE_MIME.has(mime)) throw new HttpError(400, 'Nur JPEG, PNG, WebP oder GIF');
+    let buf;
+    try { buf = Buffer.from(String(b.data || ''), 'base64'); } catch { throw new HttpError(400, 'Bild ungültig'); }
+    if (!buf.length || buf.length > 8 * 1024 * 1024) throw new HttpError(400, 'Bild fehlt oder ist größer als 8 MB');
+    const r = store.addImage(+mt[1], mime, buf, user.id);
+    if (!r) throw new HttpError(404, 'Position nicht gefunden');
+    return json(res, r, 201);
+  }
+  mt = /^\/api\/images\/(\d+)$/.exec(p);
+  if (mt && m === 'DELETE') {
+    if (!store.removeImage(+mt[1], user.id)) throw new HttpError(404, 'Bild nicht gefunden');
+    return json(res, { ok: true });
+  }
+
+  if (p === '/api/violations' && m === 'POST') return json(res, store.saveViolation(null, validateViolation(await readBody(req)), user.id), 201);
+  mt = /^\/api\/violations\/(\d+)$/.exec(p);
+  if (mt && m === 'PUT') {
+    const r = store.saveViolation(+mt[1], validateViolation(await readBody(req)), user.id);
+    if (!r) throw new HttpError(404, 'Verfehlung nicht gefunden');
+    return json(res, r);
+  }
+  if (mt && m === 'DELETE') {
+    requireDom(user);
+    if (!store.softDelete('violation', +mt[1], user.id)) throw new HttpError(404, 'Verfehlung nicht gefunden');
+    return json(res, { ok: true });
+  }
+
+  if (p === '/api/trash' && m === 'GET') {
+    requireDom(user);
+    return json(res, store.trashList());
+  }
+  if (p === '/api/trash/restore' && m === 'POST') {
+    requireDom(user);
+    const b = await readBody(req);
+    if (!store.restore(String(b.entity), Number(b.id))) throw new HttpError(404, 'Eintrag nicht im Papierkorb');
+    return json(res, { ok: true });
+  }
+  if (p === '/api/trash' && m === 'DELETE') {
+    requireDom(user);
+    const b = await readBody(req);
+    if (!store.purge(String(b.entity), Number(b.id))) throw new HttpError(404, 'Eintrag nicht im Papierkorb');
     return json(res, { ok: true });
   }
 
@@ -295,7 +491,7 @@ async function api(req, res, url) {
   }
 
   if (p === '/api/export.json' && m === 'GET') {
-    return send(res, 200, JSON.stringify(allData(), null, 2), {
+    return send(res, 200, JSON.stringify({ ...allData(), ds: store.dsExport() }, null, 2), {
       'Content-Type': 'application/json; charset=utf-8',
       'Content-Disposition': 'attachment; filename="lovetracker-export.json"', 'Cache-Control': 'no-store',
     });

@@ -1,15 +1,18 @@
 'use strict';
 
 /** Bei jedem Release hier und in package.json hochzählen – sichtbar unter Mehr / Login */
-const APP_VERSION = '1.2.1';
+const APP_VERSION = '1.3.0';
 
 const $app = document.getElementById('app');
 const S = {
-  loaded: false, setup: true, authed: false,
+  loaded: false, setup: true, migrate: false, authed: false,
+  user: null, users: [],
   tags: [], entries: [],
+  rules: [], positions: [], violations: [],
   tab: 'cal', month: firstOfMonth(new Date()), selected: iso(new Date()),
-  filterTag: '', search: '', statTab: 'overview', year: '', passkeys: false,
+  filterTag: '', search: '', dsSearch: '', statTab: 'overview', year: '', passkeys: false,
   theme: 'dark', calZoom: 'month', // 'month' | 'year'
+  dsTab: 'regeln', violFilter: 'open', trash: false,
   version: APP_VERSION,
 };
 
@@ -68,6 +71,28 @@ const ICO = {
   sun: ['M12 3v1', 'M12 20v1', 'M4.2 4.2l.7.7', 'M19.1 19.1l.7.7', 'M3 12h1', 'M20 12h1', 'M4.2 19.8l.7-.7', 'M19.1 4.9l.7-.7', 'M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8z'],
   moon: ['M21 14.3A8.5 8.5 0 1 1 9.7 3a7 7 0 0 0 11.3 11.3z'],
 };
+function triskelion(size = 20) {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('width', String(size));
+  svg.setAttribute('height', String(size));
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '1.6');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.classList.add('ico');
+  const arm = 'M12.2 11.2c.1-2.6 1.5-4.8 3.8-5.6 2-.7 3.8.6 3.4 2.5-.3 1.5-1.8 2.3-3.3 1.8-1-.3-1.6-1.2-1.5-2.2';
+  for (const rot of [0, 120, 240]) {
+    const path = document.createElementNS(ns, 'path');
+    path.setAttribute('d', arm);
+    path.setAttribute('transform', `rotate(${rot} 12 12)`);
+    svg.append(path);
+  }
+  return svg;
+}
 function icon(name, size = 18) {
   const ns = 'http://www.w3.org/2000/svg';
   const svg = document.createElementNS(ns, 'svg');
@@ -102,6 +127,13 @@ const MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'A
 const DOW = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
 const DOW_LONG = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'];
 const fmtDate = (s) => { const d = parse(s); return `${DOW_LONG[d.getDay()].slice(0, 2)}, ${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()}`; };
+const fmtStamp = (iso) => {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (isNaN(d)) return String(iso);
+  return `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()}, ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+};
+const isDom = () => S.user?.role === 'dom';
 const daysBetween = (a, b) => Math.round((parse(b) - parse(a)) / 864e5);
 const tagById = (id) => S.tags.find((t) => t.id === id);
 const tagLabel = (t) => (t.emoji ? t.emoji + ' ' : '') + t.name;
@@ -121,6 +153,14 @@ async function api(method, url, body) {
 async function reload() {
   const d = await api('GET', '/api/data');
   S.tags = d.tags; S.entries = d.entries;
+  const ds = await api('GET', '/api/ds');
+  S.rules = ds.rules; S.positions = ds.positions; S.violations = ds.violations;
+}
+async function refreshState() {
+  const st = await api('GET', '/api/state');
+  S.setup = st.setup; S.migrate = !!st.migrate; S.authed = st.authed;
+  S.user = st.user; S.users = st.users || []; S.passkeys = !!st.passkeys;
+  if (st.version) S.version = st.version;
 }
 const toast = (msg) => alert(msg);
 
@@ -159,9 +199,7 @@ async function boot() {
   applyTheme(currentTheme(), false);
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
   try {
-    const st = await api('GET', '/api/state');
-    S.setup = st.setup; S.authed = st.authed; S.passkeys = !!st.passkeys;
-    if (st.version) S.version = st.version;
+    await refreshState();
     if (S.authed) await reload();
   } catch { /* offline */ }
   S.loaded = true;
@@ -172,15 +210,50 @@ function render() {
   $app.replaceChildren();
   if (!S.loaded) return;
   if (!S.setup || !S.authed) return $app.append(authView());
-  const kids = [
-    S.tab === 'cal' ? calView() : S.tab === 'list' ? listView() : S.tab === 'stats' ? statsView() : settingsView(),
-  ];
-  if (S.tab === 'cal' || S.tab === 'list') {
-    kids.push(h('button', { class: 'fab', 'aria-label': 'Neuer Eintrag', onclick: () => openEditor(null, S.selected) }, icon('plus', 22)));
+  if (S.trash) {
+    $app.append(trashView(), navBar());
+    return;
   }
-  kids.push(h('nav', null, ...[['cal', 'calendar', 'Kalender'], ['list', 'list', 'Liste'], ['stats', 'chart', 'Statistik'], ['set', 'settings', 'Mehr']].map(([k, i, l]) =>
-    h('button', { class: S.tab === k ? 'on' : '', onclick: () => { S.tab = k; render(); } }, icon(i, 20), l))));
+  const kids = [
+    S.tab === 'cal' ? calView() : S.tab === 'list' ? listView() : S.tab === 'ds' ? dsView() : S.tab === 'stats' ? statsView() : settingsView(),
+  ];
+  if (S.tab === 'cal' || S.tab === 'list' || S.tab === 'ds') kids.push(fabButton());
+  kids.push(navBar());
   $app.append(...kids);
+}
+
+function navBar() {
+  const items = [['cal', 'calendar', 'Kalender'], ['list', 'list', 'Liste'], ['ds', 'ds', 'D/S'], ['stats', 'chart', 'Statistik'], ['set', 'settings', 'Mehr']];
+  return h('nav', null, ...items.map(([k, i, l]) =>
+    h('button', { class: S.tab === k && !S.trash ? 'on' : '', onclick: () => { S.tab = k; S.trash = false; render(); } },
+      i === 'ds' ? triskelion(20) : icon(i, 20), l)));
+}
+
+function fabButton() {
+  const wrap = h('div', { class: 'fab-stack' });
+  const trashBtn = h('button', { class: 'fab trashbin', 'aria-label': 'Papierkorb', hidden: true, onclick: () => { S.trash = true; render(); } }, icon('trash', 18));
+  const plus = h('button', { class: 'fab', 'aria-label': S.tab === 'ds' ? 'Neu' : 'Neuer Eintrag' }, icon('plus', 22));
+  let timer = null;
+  let held = false;
+  const start = () => {
+    held = false;
+    if (!isDom()) return;
+    timer = setTimeout(() => { held = true; trashBtn.hidden = false; }, 480);
+  };
+  const stop = () => { clearTimeout(timer); timer = null; };
+  plus.addEventListener('pointerdown', start);
+  plus.addEventListener('pointerup', stop);
+  plus.addEventListener('pointerleave', stop);
+  plus.addEventListener('pointercancel', stop);
+  plus.addEventListener('click', (e) => {
+    if (held) { e.preventDefault(); held = false; return; }
+    trashBtn.hidden = true;
+    if (S.tab === 'ds') openDsCreate();
+    else openEditor(null, S.selected);
+  });
+  if (isDom()) wrap.append(trashBtn);
+  wrap.append(plus);
+  return wrap;
 }
 
 // ---------- Login / Einrichtung ----------
@@ -218,19 +291,24 @@ async function passkeyRegister(name) {
 }
 
 function authView() {
-  const setup = !S.setup;
-  const pw = h('input', { type: 'password', autocomplete: setup ? 'new-password' : 'current-password', placeholder: 'Passwort' });
+  const fresh = !S.setup && !S.migrate;
+  const migrate = !!S.migrate;
+  const name = h('input', { placeholder: 'Name', autocomplete: 'username', maxlength: '40' });
+  let picked = S.users[0]?.id || null;
+  const pw = h('input', { type: 'password', autocomplete: fresh || migrate ? 'new-password' : 'current-password', placeholder: migrate ? 'Bisheriges Passwort' : 'Passwort' });
   const pw2 = h('input', { type: 'password', autocomplete: 'new-password', placeholder: 'Passwort wiederholen' });
   const err = h('div', { class: 'err' });
-  const done = async () => { S.authed = true; await reload(); render(); };
+  const done = async () => { await refreshState(); await reload(); render(); };
   const go = async () => {
     err.textContent = '';
     try {
-      if (setup) {
+      if (fresh || migrate) {
         if (pw.value !== pw2.value) throw new Error('Passwörter stimmen nicht überein');
-        await api('POST', '/api/setup', { password: pw.value });
-        S.setup = true;
-      } else await api('POST', '/api/login', { password: pw.value });
+        await api('POST', migrate ? '/api/migrate' : '/api/setup', { name: name.value, password: pw.value });
+      } else {
+        if (!picked) throw new Error('Bitte einen Namen wählen');
+        await api('POST', '/api/login', { userId: picked, password: pw.value });
+      }
       await done();
     } catch (e) { err.textContent = e.message; }
   };
@@ -239,18 +317,33 @@ function authView() {
     try { await passkeyLogin(); await done(); }
     catch (e) { err.textContent = e.name === 'NotAllowedError' ? 'Abgebrochen' : e.message; }
   };
-  pw.addEventListener('keydown', (e) => e.key === 'Enter' && (setup ? pw2.focus() : go()));
+  const pickers = !fresh && !migrate && h('div', { class: 'stack' },
+    h('p', { class: 'muted' }, 'Wer meldet sich an?'),
+    ...S.users.map((u) => h('button', {
+      type: 'button', class: 'opt pick' + (u.id === picked ? ' on' : ''),
+      onclick: (ev) => {
+        picked = u.id;
+        pw.placeholder = `Passwort von ${u.name}`;
+        ev.currentTarget.parentElement.querySelectorAll('.opt').forEach((b) => b.classList.remove('on'));
+        ev.currentTarget.classList.add('on');
+      },
+    }, u.name)));
+  if (S.users[0]) pw.placeholder = `Passwort von ${S.users[0].name}`;
+  pw.addEventListener('keydown', (e) => e.key === 'Enter' && ((fresh || migrate) ? pw2.focus() : go()));
   pw2.addEventListener('keydown', (e) => e.key === 'Enter' && go());
   return h('div', { class: 'center stack' },
     h('div', { class: 'theme-bar' }, themeToggle()),
-    h('h1', null, setup ? 'Passwort festlegen' : 'LoveTracker'),
+    h('h1', null, fresh ? 'LoveTracker einrichten' : migrate ? 'Konto übernehmen' : 'LoveTracker'),
     h('div', { class: 'version' }, `Version ${S.version || APP_VERSION}`),
-    setup && h('p', { class: 'muted' }, 'Erster Start: Lege jetzt das Passwort fest (mindestens 8 Zeichen). Passkeys kannst du danach unter „Mehr“ hinzufügen.'),
-    !setup && S.passkeys && passkeySupported() && h('div', { class: 'stack' },
+    fresh && h('p', { class: 'muted' }, 'Erster Start: Name und Passwort festlegen (mindestens 8 Zeichen). Dieses Konto erhält das Recht Dom.'),
+    migrate && h('p', { class: 'muted' }, 'Das bisherige gemeinsame Passwort wird diesem Konto zugeordnet. Bitte einen Namen wählen.'),
+    !fresh && !migrate && S.passkeys && passkeySupported() && h('div', { class: 'stack' },
       h('button', { class: 'btn', onclick: viaPasskey }, icon('key', 16), 'Mit Passkey anmelden'),
-      h('p', { class: 'muted' }, 'oder mit Passwort')),
-    pw, setup && pw2, err,
-    h('button', { class: S.passkeys && !setup ? 'btn sec' : 'btn', onclick: go }, setup ? 'Speichern' : 'Anmelden'));
+      h('p', { class: 'muted' }, 'oder mit Namen und Passwort')),
+    pickers,
+    (fresh || migrate) && name,
+    pw, (fresh || migrate) && pw2, err,
+    h('button', { class: S.passkeys && !fresh && !migrate ? 'btn sec' : 'btn', onclick: go }, fresh || migrate ? 'Speichern' : 'Anmelden'));
 }
 
 // ---------- Kalender ----------
@@ -431,7 +524,7 @@ function openEditor(entry, date) {
     } catch (e) { err.textContent = e.message; }
   };
   const del = async () => {
-    if (!confirm('Eintrag wirklich löschen?')) return;
+    if (!confirm('Eintrag in den Papierkorb legen?')) return;
     await api('DELETE', `/api/entries/${entry.id}`); await reload(); dlg.close(); render();
   };
   const body = h('div', { class: 'dlg-body' },
@@ -442,7 +535,7 @@ function openEditor(entry, date) {
     h('label', null, 'Tags'), chips,
     h('label', null, 'Notiz'), note, err);
   const actions = h('div', { class: 'dialog-actions' },
-    entry && h('button', { class: 'btn danger', onclick: del }, 'Löschen'),
+    entry && isDom() && h('button', { class: 'btn danger', onclick: del }, 'Löschen'),
     h('button', { class: 'btn sec', onclick: () => dlg.close() }, 'Abbrechen'),
     h('button', { class: 'btn', onclick: save }, 'Speichern'));
   dlg.append(body, actions);
@@ -588,7 +681,7 @@ function settingsView() {
       emoji, name, sort,
       h('div', { class: 'actions' },
         h('button', { class: 'btn icon', title: 'Speichern', 'aria-label': 'Tag speichern', onclick: async () => { try { await api('PUT', `/api/tags/${t.id}`, { name: name.value, emoji: emoji.value, sort: sort.value }); await reload(); render(); } catch (e) { toast(e.message); } } }, icon('save', 16)),
-        h('button', { class: 'btn icon danger', title: 'Löschen', 'aria-label': 'Tag löschen', onclick: async () => { if (confirm(`Tag „${t.name}“ löschen? Er wird von ${used} Einträgen entfernt.`)) { await api('DELETE', `/api/tags/${t.id}`); await reload(); render(); } } }, icon('trash', 16))));
+        isDom() && h('button', { class: 'btn icon danger', title: 'Löschen', 'aria-label': 'Tag löschen', onclick: async () => { if (confirm(`Tag „${t.name}“ löschen? Er wird von ${used} Einträgen entfernt.`)) { await api('DELETE', `/api/tags/${t.id}`); await reload(); render(); } } }, icon('trash', 16))));
   });
   const nEmoji = h('input', { placeholder: 'Emoji', 'aria-label': 'Emoji', maxlength: '8' });
   const nName = h('input', { placeholder: 'Neuer Tag', 'aria-label': 'Name' });
@@ -611,6 +704,9 @@ function settingsView() {
   }, l)));
 
   return h('div', null, h('h1', null, 'Mehr'),
+    h('p', { class: 'who' }, S.user ? `Angemeldet als ${S.user.name}` : ''),
+    isDom() && h('h2', null, 'Nutzer'),
+    isDom() && usersCard(),
     h('h2', null, 'Darstellung'),
     h('div', { class: 'card row' },
       h('div', null, h('b', null, 'Hell / Dunkel'), h('div', { class: 'muted' }, 'Nur auf diesem Gerät gespeichert')),
@@ -638,7 +734,7 @@ function settingsView() {
     h('h2', null, 'Passkeys'), passkeyCard(),
     h('h2', null, 'Passwort ändern'), passwordCard(),
     h('h2', null, 'Sitzung'),
-    h('button', { class: 'btn sec block', onclick: async () => { await api('POST', '/api/logout', {}); S.authed = false; S.entries = []; render(); } }, icon('logout', 16), 'Abmelden'),
+    h('button', { class: 'btn sec block', onclick: async () => { await api('POST', '/api/logout', {}); S.authed = false; S.user = null; S.entries = []; S.rules = []; S.positions = []; S.violations = []; await refreshState(); render(); } }, icon('logout', 16), 'Abmelden'),
     h('p', { class: 'version foot' }, `LoveTracker ${S.version || APP_VERSION}`));
 }
 
@@ -727,6 +823,368 @@ async function openImport(csv) {
     h('div', { class: 'dialog-actions' },
       h('button', { class: 'btn sec', onclick: () => dlg.close() }, 'Abbrechen'),
       h('button', { class: 'btn', onclick: apply }, 'Importieren')));
+  dlg.addEventListener('close', () => dlg.remove());
+  document.body.append(dlg);
+  dlg.showModal();
+}
+
+function changeLine(item) {
+  const who = item.updated_by_name || item.created_by_name || '';
+  const when = fmtStamp(item.updated_at || item.created_at);
+  const rev = item.revisions > 0 ? ` · ${item.revisions} ${item.revisions === 1 ? 'Revision' : 'Revisionen'}` : '';
+  const verb = item.revisions > 0 ? 'Geändert' : 'Angelegt';
+  return `${verb} ${when}${who ? ' · ' + who : ''}${rev}`;
+}
+
+function revisionBlock(entity, id) {
+  const box = h('details', { class: 'rev' }, h('summary', null, 'Revisionen anzeigen'));
+  box.addEventListener('toggle', async () => {
+    if (!box.open || box.dataset.loaded) return;
+    box.dataset.loaded = '1';
+    try {
+      const rows = await api('GET', `/api/revisions?entity=${entity}&id=${id}`);
+      const sum = box.querySelector('summary');
+      sum.textContent = `Revisionen anzeigen · ${rows.length}`;
+      for (const r of rows) {
+        const snap = r.snapshot || {};
+        const text = snap.body || snap.reason || snap.note || snap.title || '';
+        box.append(h('div', { class: 'old' },
+          h('b', null, `${fmtStamp(r.changed_at)}${r.changed_by ? ' · ' + r.changed_by : ''}`),
+          h('div', null, text)));
+      }
+    } catch (e) { box.append(h('div', { class: 'err' }, e.message)); }
+  });
+  return box;
+}
+
+function dsView() {
+  if (S.dsTab === 'positionen') return positionsView();
+  if (S.dsTab === 'verfehlungen') return violationsView();
+  return rulesView();
+}
+
+function dsHead(tab) {
+  return [
+    h('h1', null, 'D/S'),
+    h('p', { class: 'who' }, S.user ? `Angemeldet als ${S.user.name}` : ''),
+    h('div', { class: 'seg' },
+      ...[['regeln', 'Regeln'], ['positionen', 'Positionen'], ['verfehlungen', 'Verfehlungen']].map(([k, l]) =>
+        h('button', { class: S.dsTab === k ? 'on' : '', onclick: () => { S.dsTab = k; render(); } }, l))),
+  ];
+}
+
+function rulesView() {
+  const q = S.dsSearch.trim().toLowerCase();
+  const list = S.rules.filter((r) => !q || `${r.title} ${r.body}`.toLowerCase().includes(q));
+  const search = h('input', { type: 'search', placeholder: 'Regeln suchen', value: S.dsSearch });
+  search.addEventListener('change', () => { S.dsSearch = search.value; render(); });
+  return h('div', null, ...dsHead('regeln'), search,
+    h('div', { class: 'gap' }),
+    list.length ? list.map((r) => h('button', { class: 'entry', onclick: () => openRule(r) },
+      h('div', { class: 'd' }, r.title),
+      r.body && h('div', { class: 'n' }, r.body),
+      h('div', { class: 'stamp' }, changeLine(r)))) : h('p', { class: 'muted' }, 'Noch keine Regeln'));
+}
+
+function openRule(rule) {
+  const body = h('div', null,
+    h('button', { class: 'btn sec small', onclick: () => render() }, 'Zurück'),
+    h('p', { class: 'muted crumb' }, 'D/S · Regeln'),
+    h('h1', null, rule.title),
+    h('div', { class: 'card' },
+      h('div', null, rule.body || 'Kein Text'),
+      h('div', { class: 'stamp' }, `Zuletzt ${changeLine(rule).replace(/^(Geändert|Angelegt) /, 'geändert ')}`),
+      revisionBlock('rule', rule.id)),
+    h('div', { class: 'row' },
+      h('button', { class: 'btn sec', onclick: () => openRuleEditor(rule) }, 'Bearbeiten'),
+      isDom() && h('button', { class: 'btn danger fit', onclick: () => trashItem('rule', rule.id, 'Regel in den Papierkorb legen?') }, 'Löschen')));
+  $app.replaceChildren(body, navBar());
+}
+
+function openRuleEditor(rule) {
+  const dlg = h('dialog', { class: 'sheet' });
+  const title = h('input', { value: rule?.title || '', placeholder: 'Titel' });
+  const text = h('textarea', { rows: '5', placeholder: 'Regel' }, rule?.body || '');
+  const err = h('div', { class: 'err' });
+  const save = async () => {
+    try {
+      const payload = { title: title.value, body: text.value };
+      if (rule) await api('PUT', `/api/rules/${rule.id}`, payload);
+      else await api('POST', '/api/rules', payload);
+      await reload(); dlg.close(); S.tab = 'ds'; S.dsTab = 'regeln'; render();
+    } catch (e) { err.textContent = e.message; }
+  };
+  dlg.append(
+    h('div', { class: 'dlg-body' },
+      h('h1', null, rule ? 'Regel bearbeiten' : 'Neue Regel'),
+      h('label', null, 'Titel'), title,
+      h('label', null, 'Regel'), text,
+      h('p', { class: 'muted' }, 'Beim Speichern bleibt die bisherige Fassung als Revision erhalten.'),
+      err),
+    h('div', { class: 'dialog-actions' },
+      rule && isDom() && h('button', { class: 'btn danger', onclick: async () => { dlg.close(); await trashItem('rule', rule.id, 'Regel in den Papierkorb legen?'); } }, 'Löschen'),
+      h('button', { class: 'btn sec', onclick: () => dlg.close() }, 'Abbrechen'),
+      h('button', { class: 'btn', onclick: save }, 'Speichern')));
+  dlg.addEventListener('close', () => dlg.remove());
+  document.body.append(dlg);
+  dlg.showModal();
+}
+
+function positionsView() {
+  return h('div', null, ...dsHead('positionen'),
+    S.positions.length ? h('div', { class: 'pos-grid' }, S.positions.map((p) => h('button', { class: 'pos', onclick: () => openPosition(p) },
+      h('div', { class: 'ph' }, p.images[0] ? h('img', { alt: '', src: `/api/images/${p.images[0].id}` }) : 'Noch kein Bild'),
+      h('div', { class: 'cap' }, h('b', null, p.title), h('span', { class: 'muted' }, `${p.image_count} ${p.image_count === 1 ? 'Bild' : 'Bilder'}`)))))
+      : h('p', { class: 'muted' }, 'Noch keine Positionen'));
+}
+
+function openPosition(pos) {
+  let current = pos.images[0]?.id || null;
+  const hero = h('div', { class: 'hero' });
+  const thumbs = h('div', { class: 'thumbs' });
+  const draw = () => {
+    hero.replaceChildren(current
+      ? h('img', { alt: pos.title, src: `/api/images/${current}`, onclick: () => openLightbox(pos, current) })
+      : h('div', { class: 'ph' }, 'Noch kein Bild'));
+    thumbs.replaceChildren(...pos.images.map((img) => h('button', {
+      class: 'thumb' + (img.id === current ? ' on' : ''), type: 'button',
+      onclick: () => { current = img.id; draw(); },
+    }, h('img', { alt: '', src: `/api/images/${img.id}` }))));
+  };
+  draw();
+  const body = h('div', null,
+    h('button', { class: 'btn sec small', onclick: () => render() }, 'Zurück'),
+    h('p', { class: 'muted crumb' }, 'D/S · Positionen'),
+    h('h1', null, pos.title),
+    hero, thumbs,
+    h('div', { class: 'card gap-top' },
+      h('div', null, pos.body || 'Keine Beschreibung'),
+      h('div', { class: 'stamp' }, changeLine(pos)),
+      revisionBlock('position', pos.id)),
+    h('div', { class: 'row' },
+      h('button', { class: 'btn sec', onclick: () => openPositionEditor(pos) }, 'Bearbeiten'),
+      isDom() && h('button', { class: 'btn danger fit', onclick: () => trashItem('position', pos.id, 'Position in den Papierkorb legen?') }, 'Löschen')));
+  $app.replaceChildren(body, navBar());
+}
+
+function openLightbox(pos, id) {
+  const idx = Math.max(0, pos.images.findIndex((i) => i.id === id));
+  const box = h('div', { class: 'lightbox', onclick: () => box.remove() },
+    h('div', { class: 'frame' }, h('img', { alt: pos.title, src: `/api/images/${pos.images[idx].id}` })),
+    h('p', null, `${pos.title} · Bild ${idx + 1} von ${pos.images.length}`));
+  document.body.append(box);
+}
+
+function fileToImage(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const raw = String(reader.result);
+      const data = raw.slice(raw.indexOf(',') + 1);
+      resolve({ mime: file.type || 'image/jpeg', data });
+    };
+    reader.onerror = () => reject(new Error('Bild konnte nicht gelesen werden'));
+    reader.readAsDataURL(file);
+  });
+}
+
+function openPositionEditor(pos) {
+  const dlg = h('dialog', { class: 'sheet' });
+  const title = h('input', { value: pos?.title || '', placeholder: 'Name' });
+  const text = h('textarea', { rows: '3', placeholder: 'Beschreibung' }, pos?.body || '');
+  const thumbs = h('div', { class: 'thumbs' });
+  const err = h('div', { class: 'err' });
+  const pending = [];
+  const draw = () => {
+    thumbs.replaceChildren(
+      ...(pos?.images || []).map((img) => h('div', { class: 'thumb' }, h('img', { alt: '', src: `/api/images/${img.id}` }))),
+      ...pending.map((img, i) => h('div', { class: 'thumb' }, h('img', { alt: '', src: `data:${img.mime};base64,${img.data}` }))));
+  };
+  draw();
+  const pick = h('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp,image/gif', multiple: true, hidden: true });
+  pick.addEventListener('change', async () => {
+    for (const file of pick.files) pending.push(await fileToImage(file));
+    draw();
+  });
+  const save = async () => {
+    try {
+      const payload = { title: title.value, body: text.value };
+      const saved = pos ? await api('PUT', `/api/positions/${pos.id}`, payload) : await api('POST', '/api/positions', payload);
+      const id = pos ? pos.id : saved.id;
+      for (const img of pending) await api('POST', `/api/positions/${id}/images`, img);
+      await reload(); dlg.close(); S.tab = 'ds'; S.dsTab = 'positionen'; render();
+    } catch (e) { err.textContent = e.message; }
+  };
+  dlg.append(
+    h('div', { class: 'dlg-body' },
+      h('h1', null, pos ? 'Position bearbeiten' : 'Neue Position'),
+      h('label', null, 'Name'), title,
+      h('label', null, 'Beschreibung'), text,
+      h('label', null, 'Bilder'), thumbs,
+      h('button', { type: 'button', class: 'upload', onclick: () => pick.click() }, 'Bild aufnehmen oder aus der Galerie wählen'),
+      pick,
+      pos && pos.images.length ? h('div', { class: 'stack gap-top-sm' }, pos.images.map((img) =>
+        h('button', { class: 'btn sec small', onclick: async () => {
+          try { await api('DELETE', `/api/images/${img.id}`); await reload(); pos = S.positions.find((p) => p.id === pos.id); draw(); }
+          catch (e) { err.textContent = e.message; }
+        } }, 'Bild entfernen'))) : null,
+      err),
+    h('div', { class: 'dialog-actions' },
+      pos && isDom() && h('button', { class: 'btn danger', onclick: async () => { dlg.close(); await trashItem('position', pos.id, 'Position in den Papierkorb legen?'); } }, 'Löschen'),
+      h('button', { class: 'btn sec', onclick: () => dlg.close() }, 'Abbrechen'),
+      h('button', { class: 'btn', onclick: save }, 'Speichern')));
+  dlg.addEventListener('close', () => dlg.remove());
+  document.body.append(dlg);
+  dlg.showModal();
+}
+
+function violationsView() {
+  const open = S.violations.filter((v) => v.status !== 'redeemed');
+  const done = S.violations.filter((v) => v.status === 'redeemed');
+  const list = S.violFilter === 'done' ? done : S.violFilter === 'all' ? S.violations : open;
+  return h('div', null, ...dsHead('verfehlungen'),
+    h('div', { class: 'chips gap-bottom' },
+      h('button', { class: 'chip' + (S.violFilter === 'open' ? ' on' : ''), onclick: () => { S.violFilter = 'open'; render(); } }, `Offen · ${open.length}`),
+      h('button', { class: 'chip' + (S.violFilter === 'done' ? ' on' : ''), onclick: () => { S.violFilter = 'done'; render(); } }, 'Eingelöst'),
+      h('button', { class: 'chip' + (S.violFilter === 'all' ? ' on' : ''), onclick: () => { S.violFilter = 'all'; render(); } }, 'Alle')),
+    list.length ? list.map((v) => h('button', { class: 'entry', onclick: () => openViolationEditor(v) },
+      h('div', { class: 'row baseline' },
+        h('div', { class: 'd tight' }, v.date.split('-').reverse().join('.')),
+        h('span', { class: 'badge fit ' + (v.status === 'redeemed' ? 'done' : 'open') }, v.status === 'redeemed' ? 'eingelöst' : 'offen')),
+      h('div', { class: 'n' }, v.reason),
+      h('div', { class: 'stamp' }, v.punishment
+        ? `Strafe: ${v.punishment} · ${v.status === 'redeemed' ? (v.redeemed_on ? 'eingelöst ' + v.redeemed_on.split('-').reverse().join('.') : 'eingelöst, ohne Datum') : 'noch nicht eingelöst'}`
+        : (v.status === 'redeemed' ? (v.redeemed_on ? `Eingelöst ${v.redeemed_on.split('-').reverse().join('.')}` : 'Eingelöst, ohne Datum') : 'Keine Strafe eingetragen')),
+      h('div', { class: 'stamp' }, changeLine(v)))) : h('p', { class: 'muted' }, 'Keine Verfehlungen'));
+}
+
+function openViolationEditor(item) {
+  const dlg = h('dialog', { class: 'sheet' });
+  const date = h('input', { type: 'date', value: item?.date || iso(new Date()) });
+  const reason = h('textarea', { rows: '3', placeholder: 'Grund' }, item?.reason || '');
+  const punishment = h('input', { value: item?.punishment || '', placeholder: 'optional' });
+  const redeemed = h('input', { type: 'date', value: item?.redeemed_on || '' });
+  let status = item?.status === 'redeemed' ? 'redeemed' : 'open';
+  const statusBox = h('div', { class: 'two' });
+  const drawStatus = () => statusBox.replaceChildren(
+    h('button', { type: 'button', class: 'opt' + (status === 'open' ? ' on' : ''), onclick: () => { status = 'open'; redeemed.value = ''; drawStatus(); } }, 'Offen'),
+    h('button', { type: 'button', class: 'opt' + (status === 'redeemed' ? ' on' : ''), onclick: () => { status = 'redeemed'; drawStatus(); } }, 'Eingelöst'));
+  drawStatus();
+  redeemed.addEventListener('input', () => { if (redeemed.value) { status = 'redeemed'; drawStatus(); } });
+  redeemed.addEventListener('change', () => { if (redeemed.value) { status = 'redeemed'; drawStatus(); } });
+  const err = h('div', { class: 'err' });
+  const save = async () => {
+    try {
+      const payload = { date: date.value, reason: reason.value, punishment: punishment.value, status, redeemed_on: redeemed.value || null };
+      if (item) await api('PUT', `/api/violations/${item.id}`, payload);
+      else await api('POST', '/api/violations', payload);
+      await reload(); dlg.close(); render();
+    } catch (e) { err.textContent = e.message; }
+  };
+  dlg.append(
+    h('div', { class: 'dlg-body' },
+      h('h1', null, item ? 'Verfehlung bearbeiten' : 'Neue Verfehlung'),
+      h('label', null, 'Datum'), date,
+      h('label', null, 'Grund'), reason,
+      h('label', null, 'Strafe (optional)'), punishment,
+      h('label', null, 'Status'), statusBox,
+      h('label', null, 'Eingelöst am (optional)'), redeemed,
+      h('p', { class: 'muted' }, 'Ein Datum setzt den Status auf eingelöst. Eingelöst geht auch ohne Datum.'),
+      item && revisionBlock('violation', item.id),
+      err),
+    h('div', { class: 'dialog-actions' },
+      item && isDom() && h('button', { class: 'btn danger', onclick: async () => { dlg.close(); await trashItem('violation', item.id, 'Verfehlung in den Papierkorb legen?'); } }, 'Löschen'),
+      h('button', { class: 'btn sec', onclick: () => dlg.close() }, 'Abbrechen'),
+      h('button', { class: 'btn', onclick: save }, 'Speichern')));
+  dlg.addEventListener('close', () => dlg.remove());
+  document.body.append(dlg);
+  dlg.showModal();
+}
+
+function openDsCreate() {
+  if (S.dsTab === 'positionen') openPositionEditor(null);
+  else if (S.dsTab === 'verfehlungen') openViolationEditor(null);
+  else openRuleEditor(null);
+}
+
+async function trashItem(kind, id, question) {
+  if (!confirm(question)) return;
+  const path = kind === 'entry' ? `/api/entries/${id}` : `/api/${kind === 'rule' ? 'rules' : kind === 'position' ? 'positions' : 'violations'}/${id}`;
+  await api('DELETE', path);
+  await reload();
+  S.trash = false;
+  render();
+}
+
+function trashView() {
+  const wrap = h('div', null, h('p', { class: 'muted crumb' }, 'D/S'), h('h1', null, 'Papierkorb'),
+    h('p', { class: 'muted' }, 'Gelöschte Einträge bleiben hier, bis sie wiederhergestellt oder einzeln endgültig gelöscht werden.'));
+  const list = h('div');
+  wrap.append(list, h('button', { class: 'btn sec block', onclick: () => { S.trash = false; render(); } }, 'Zurück'));
+  api('GET', '/api/trash').then((items) => {
+    list.replaceChildren(...(items.length ? items.map((it) => h('div', { class: 'card' },
+      h('b', null, it.label),
+      h('div', { class: 'muted' }, `Gelöscht ${fmtStamp(it.deleted_at)}${it.deleted_by ? ' von ' + it.deleted_by : ''}${it.extra ? ' · ' + it.extra : ''}`),
+      h('div', { class: 'trash-actions' },
+        h('button', { class: 'btn small', onclick: async () => { await api('POST', '/api/trash/restore', { entity: it.entity, id: it.id }); await reload(); render(); } }, 'Wiederherstellen'),
+        h('button', { class: 'btn small danger', onclick: async () => {
+          if (!confirm('Eintrag endgültig löschen?')) return;
+          await api('DELETE', '/api/trash', { entity: it.entity, id: it.id });
+          render();
+        } }, 'Endgültig löschen')))) : [h('p', { class: 'muted' }, 'Papierkorb ist leer')]));
+  }).catch((e) => { list.replaceChildren(h('p', { class: 'err' }, e.message)); });
+  return wrap;
+}
+
+function usersCard() {
+  const box = h('div', { class: 'stack' });
+  const load = async () => {
+    try {
+      const users = await api('GET', '/api/users');
+      box.replaceChildren(
+        ...users.map((u) => h('div', { class: 'card user-card' },
+          h('div', null, h('b', null, u.name), h('div', { class: 'role' }, u.role === 'dom' ? 'Dom' : 'Sub'),
+            u.id === S.user.id ? h('div', { class: 'muted' }, 'Du') : null),
+          h('button', { class: 'btn small fit', onclick: () => openUserEditor(u, load) }, 'Bearbeiten'))),
+        h('button', { class: 'btn block', onclick: () => openUserEditor(null, load) }, 'Nutzer hinzufügen'),
+        h('div', { class: 'card' },
+          h('div', null, h('b', null, 'Dom'), h('div', { class: 'muted' }, 'Bearbeiten, löschen, Papierkorb und Nutzerverwaltung.')),
+          h('div', { class: 'gap-top-sm' }, h('b', null, 'Sub'), h('div', { class: 'muted' }, 'Kalendereinträge, Regeln, Positionen und Verfehlungen anlegen und bearbeiten.'))));
+    } catch (e) { box.replaceChildren(h('p', { class: 'err' }, e.message)); }
+  };
+  load();
+  return box;
+}
+
+function openUserEditor(user, done) {
+  const dlg = h('dialog', { class: 'sheet' });
+  const name = h('input', { value: user?.name || '', placeholder: 'Name' });
+  let role = user?.role || 'sub';
+  const roles = h('div', { class: 'two' });
+  const draw = () => roles.replaceChildren(
+    h('button', { type: 'button', class: 'opt' + (role === 'dom' ? ' on' : ''), onclick: () => { role = 'dom'; draw(); } }, 'Dom'),
+    h('button', { type: 'button', class: 'opt' + (role === 'sub' ? ' on' : ''), onclick: () => { role = 'sub'; draw(); } }, 'Sub'));
+  draw();
+  const pw = h('input', { type: 'password', placeholder: user ? 'Neues Passwort, leer lassen' : 'mindestens 8 Zeichen', autocomplete: 'new-password' });
+  const err = h('div', { class: 'err' });
+  const save = async () => {
+    try {
+      if (user) await api('PUT', `/api/users/${user.id}`, { name: name.value, role, password: pw.value || undefined });
+      else await api('POST', '/api/users', { name: name.value, role, password: pw.value });
+      dlg.close();
+      await refreshState();
+      done();
+    } catch (e) { err.textContent = e.message; }
+  };
+  dlg.append(
+    h('div', { class: 'dlg-body' },
+      h('h1', null, user ? 'Nutzer bearbeiten' : 'Nutzer hinzufügen'),
+      h('label', null, 'Name'), name,
+      h('label', null, 'Recht'), roles,
+      h('label', null, 'Passwort'), pw, err),
+    h('div', { class: 'dialog-actions' },
+      h('button', { class: 'btn sec', onclick: () => dlg.close() }, 'Abbrechen'),
+      h('button', { class: 'btn', onclick: save }, user ? 'Speichern' : 'Anlegen')));
   dlg.addEventListener('close', () => dlg.remove());
   document.body.append(dlg);
   dlg.showModal();
