@@ -527,7 +527,7 @@ function yearCalView() {
         type: 'button', class: 'cal-title',
         onclick: () => { S.calZoom = 'month'; render(); },
         title: 'Zur Monatsansicht',
-      }, h('b', null, String(y)), h('div', { class: 'muted' }, `${yearDays} Tage · Monat`)),
+      }, h('b', null, String(y)), h('div', { class: 'cal-hint' }, `${yearDays} Tage · Zur Monatsansicht`)),
       h('button', { onclick: () => { S.month = new Date(y + 1, 0, 1); render(); }, 'aria-label': 'Nächstes Jahr' }, icon('chevronR', 18))),
     h('div', { class: 'year-grid' }, months));
 }
@@ -564,7 +564,7 @@ function monthCalView() {
         onclick: () => { S.calZoom = 'year'; render(); },
         title: 'Jahresübersicht',
         'aria-label': 'Jahresübersicht öffnen',
-      }, h('b', null, `${MONTHS[m]} ${y}`), h('div', { class: 'muted' }, `${monthDays} Tage · Jahr`)),
+      }, h('b', null, `${MONTHS[m]} ${y}`), h('div', { class: 'cal-hint' }, `${monthDays} Tage · Zur Jahresübersicht`)),
       h('button', { onclick: nav(1), 'aria-label': 'Nächster Monat' }, icon('chevronR', 18))),
     h('div', { class: 'grid' }, cells),
     h('h2', { class: 'plain' }, fmtDate(S.selected)),
@@ -739,7 +739,23 @@ function dsStats() {
       statStat(inYear.length ? `${Math.round((done / inYear.length) * 100)} %` : '–', 'eingelöst')),
     S.violYear !== 'all' && h('h2', null, `Monate ${S.violYear}`),
     S.violYear !== 'all' && barRows(months),
-    !inYear.length && h('p', { class: 'muted' }, 'Keine Verfehlungen in diesem Zeitraum'));
+    !inYear.length && h('p', { class: 'muted' }, 'Keine Verfehlungen in diesem Zeitraum'),
+    h('h2', null, 'Gekommen'),
+    cameStats());
+}
+
+function cameStats() {
+  const year = S.violYear && S.violYear !== 'all' ? S.violYear : String(new Date().getFullYear());
+  if (year < '2027') {
+    return h('p', { class: 'muted' }, 'Wer gekommen ist, wird erst ab 2027 gezählt. Für frühere Einträge fehlt diese Angabe.');
+  }
+  const rows = S.users.map((u) => {
+    const n = S.entries.filter((e) => e.date.startsWith(year) && (e.came || []).includes(u.id)).length;
+    return [u.name, n];
+  });
+  return h('div', null,
+    h('p', { class: 'muted' }, `Einträge ${year}, bei denen die Person als gekommen markiert ist.`),
+    barRows(rows.length ? rows : [['–', 0]]));
 }
 
 function overviewStats(dates) {
@@ -877,8 +893,12 @@ function settingsView() {
     h('p', { class: 'who' }, S.user ? `Angemeldet als ${S.user.name}` : ''),
     isDom() && h('h2', null, 'Nutzer'),
     isDom() && usersCard(),
-    h('h2', null, 'Passkeys'), passkeyCard(),
-    h('h2', null, 'Passwort ändern'), passwordCard(),
+    h('h2', null, 'Mein Konto'),
+    h('details', { class: 'card account' },
+      h('summary', null, `${S.user?.name || 'Konto'} · Passkey und Passwort`),
+      h('div', { class: 'account-body' },
+        h('h2', null, 'Passkeys'), passkeyCard(),
+        h('h2', null, 'Passwort ändern'), passwordCard())),
     h('h2', null, 'Darstellung'),
     h('div', { class: 'card row' },
       h('div', null, h('b', null, 'Hell / Dunkel'), h('div', { class: 'muted' }, 'Nur auf diesem Gerät gespeichert')),
