@@ -1,7 +1,7 @@
 'use strict';
 
 /** Bei jedem Release hier und in package.json hochzählen – sichtbar unter Mehr / Login */
-const APP_VERSION = '1.4.3';
+const APP_VERSION = '1.4.4';
 
 const $app = document.getElementById('app');
 const S = {
@@ -196,6 +196,24 @@ function themeToggle() {
     }, icon('moon', 16)));
 }
 
+let touchStartX = 0;
+let touchStartY = 0;
+document.addEventListener('touchstart', (e) => {
+  touchStartX = e.touches[0].clientX;
+  touchStartY = e.touches[0].clientY;
+}, { passive: true });
+document.addEventListener('touchmove', (e) => {
+  if (e.target.closest?.('.scroll, .dlg-body, #app, .cal-entries')) {
+    const dx = Math.abs(e.touches[0].clientX - touchStartX);
+    const dy = Math.abs(e.touches[0].clientY - touchStartY);
+    if (dx > dy && dx > 6 && !e.target.closest('.scroll')) e.preventDefault();
+    return;
+  }
+  const dx = Math.abs(e.touches[0].clientX - touchStartX);
+  const dy = Math.abs(e.touches[0].clientY - touchStartY);
+  if (dx > dy) e.preventDefault();
+}, { passive: false });
+
 async function boot() {
   applyTheme(currentTheme(), false);
   if ('serviceWorker' in navigator) navigator.serviceWorker.register(`/sw.js?v=${APP_VERSION}`).catch(() => {});
@@ -378,7 +396,6 @@ function yearCalView() {
   const today = iso(new Date());
   const perDay = new Map();
   for (const e of S.entries) perDay.set(e.date, (perDay.get(e.date) || 0) + 1);
-  const yearDays = new Set(S.entries.filter((e) => e.date.startsWith(`${y}-`)).map((e) => e.date)).size;
   const months = MONTHS.map((name, m) => {
     const lead = (new Date(y, m, 1).getDay() + 6) % 7;
     const count = new Date(y, m + 1, 0).getDate();
@@ -414,7 +431,9 @@ function yearCalView() {
         type: 'button', class: 'cal-title',
         onclick: () => { S.calZoom = 'month'; render(); },
         title: 'Zur Monatsansicht',
-      }, h('b', null, String(y)), h('div', { class: 'cal-hint' }, `${yearDays} Tage · Zur Monatsansicht`)),
+      }, h('b', null, String(y)), h('div', { class: 'cal-hint' },
+        h('div', { class: 'cal-count' }, `${S.entries.filter((e) => e.date.startsWith(`${y}-`)).length} Einträge`),
+        h('div', null, 'Zur Monatsansicht'))),
       h('button', { onclick: () => { S.month = new Date(y + 1, 0, 1); render(); }, 'aria-label': 'Nächstes Jahr' }, icon('chevronR', 18))),
     h('div', { class: 'year-grid' }, months));
 }
@@ -427,7 +446,7 @@ function monthCalView() {
   for (const e of S.entries) perDay.set(e.date, (perDay.get(e.date) || 0) + 1);
   const today = iso(new Date());
   const monthPrefix = `${y}-${pad(m + 1)}-`;
-  const monthDays = new Set(S.entries.filter((e) => e.date.startsWith(monthPrefix)).map((e) => e.date)).size;
+  const monthEntries = S.entries.filter((e) => e.date.startsWith(monthPrefix)).length;
 
   const cells = DOW.map((d) => h('div', { class: 'dow' }, d));
   for (let i = 0; i < lead; i++) cells.push(h('div', { class: 'day empty' }));
@@ -451,11 +470,13 @@ function monthCalView() {
         onclick: () => { S.calZoom = 'year'; render(); },
         title: 'Jahresübersicht',
         'aria-label': 'Jahresübersicht öffnen',
-      }, h('b', null, `${MONTHS[m]} ${y}`), h('div', { class: 'cal-hint' }, `${monthDays} Tage · Zur Jahresübersicht`)),
+      }, h('b', null, `${MONTHS[m]} ${y}`), h('div', { class: 'cal-hint' },
+        h('div', { class: 'cal-count' }, `${monthEntries} ${monthEntries === 1 ? 'Eintrag' : 'Einträge'}`),
+        h('div', null, 'Zur Jahresübersicht'))),
       h('button', { onclick: nav(1), 'aria-label': 'Nächster Monat' }, icon('chevronR', 18))),
     h('div', { class: 'grid' }, cells),
     h('h2', { class: 'plain' }, fmtDate(S.selected)),
-    h('div', { class: 'cal-entries' }, sel.length ? sel.map(entryCard) : h('p', { class: 'muted' }, 'Kein Eintrag an diesem Tag')));
+    h('div', { class: 'cal-entries' }, sel.length ? sel.map((e) => entryCard(e)) : h('p', { class: 'muted' }, 'Kein Eintrag an diesem Tag')));
 }
 
 function entryMeta(e) {
@@ -469,7 +490,7 @@ function entryMeta(e) {
 
 function entryCard(e, showDate) {
   return h('button', { class: 'entry', onclick: () => openEditor(e) },
-    showDate && h('div', { class: 'd' }, fmtDate(e.date)),
+    showDate === true && h('div', { class: 'd' }, fmtDate(e.date)),
     h('div', { class: 'chips' }, e.tags.map(tagById).filter(Boolean).map((t) => h('span', { class: 'chip sm' }, tagLabel(t))), entryMeta(e)),
     e.note && h('div', { class: 'n' }, e.note));
 }
