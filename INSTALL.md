@@ -189,11 +189,14 @@ Wiederherstellen aus R2:
 
 ```bash
 cd /opt/lovetracker
-git pull          # oder neue Dateien rsyncen
+git checkout main
+git pull origin main
 pm2 restart lovetracker
 ```
 
-`DATA_DIR` bleibt unverändert – bestehende Einträge bleiben erhalten.
+`DATA_DIR` bleibt unverändert – bestehende Einträge bleiben erhalten. Danach die App neu laden, damit nicht noch die vorherige Oberfläche aus dem Cache erscheint.
+
+War bisher nur ein gemeinsames Passwort gesetzt, erscheint **Konto übernehmen**. Dort das bisherige Passwort verwenden und einen Namen wählen. Dieses Konto wird Dom.
 
 ## Kurz-Checkliste
 

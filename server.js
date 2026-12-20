@@ -118,8 +118,11 @@ function allData() {
   const links = db.prepare('SELECT entry_id,tag_id FROM entry_tags').all();
   const byEntry = new Map();
   for (const l of links) (byEntry.get(l.entry_id) || byEntry.set(l.entry_id, []).get(l.entry_id)).push(l.tag_id);
+  const cameRows = db.prepare('SELECT entry_id, user_id FROM entry_climaxes').all();
+  const cameBy = new Map();
+  for (const c of cameRows) (cameBy.get(c.entry_id) || cameBy.set(c.entry_id, []).get(c.entry_id)).push(c.user_id);
   const entries = db.prepare('SELECT id,date,note,rating,climax,source,created_at,updated_at FROM entries WHERE deleted_at IS NULL ORDER BY date DESC,id DESC').all()
-    .map((e) => ({ ...e, tags: byEntry.get(e.id) || [] }));
+    .map((e) => ({ ...e, tags: byEntry.get(e.id) || [], came: cameBy.get(e.id) || [] }));
   return { tags, entries };
 }
 
@@ -130,13 +133,17 @@ function validateEntry(b) {
   const known = new Set(db.prepare('SELECT id FROM tags').all().map((t) => t.id));
   let rating = b.rating == null || b.rating === '' ? null : Number(b.rating);
   if (rating !== null && !(Number.isInteger(rating) && rating >= 1 && rating <= 5)) throw new HttpError(400, 'Bewertung muss 1–5 sein');
-  const climax = String(b.climax ?? '');
+  const knownUsers = new Set(db.prepare('SELECT id FROM users').all().map((u) => u.id));
+  const came = [...new Set((Array.isArray(b.came) ? b.came : []).map(Number).filter((id) => knownUsers.has(id)))];
+  let climax = String(b.climax ?? '');
+  if (came.length) climax = 'came';
   if (!['', 'came', 'played'].includes(climax)) throw new HttpError(400, 'Ungültiger Höhepunkt-Wert');
-  return { date: b.date, note, rating, climax, tagIds: tagIds.filter((t) => known.has(t)) };
+  if (climax === 'played') came.length = 0;
+  return { date: b.date, note, rating, climax, tagIds: tagIds.filter((t) => known.has(t)), came };
 }
 
 function saveEntry(id, b, userId) {
-  const { date, note, rating, climax, tagIds } = validateEntry(b);
+  const { date, note, rating, climax, tagIds, came } = validateEntry(b);
   return tx(() => {
     const t = new Date().toISOString();
     if (id == null) {
@@ -149,9 +156,12 @@ function saveEntry(id, b, userId) {
       db.prepare('UPDATE entries SET date=?,note=?,rating=?,climax=?,updated_at=?,updated_by=? WHERE id=?')
         .run(date, note, rating, climax, t, userId, id);
       db.prepare('DELETE FROM entry_tags WHERE entry_id=?').run(id);
+      db.prepare('DELETE FROM entry_climaxes WHERE entry_id=?').run(id);
     }
     const ins = db.prepare('INSERT INTO entry_tags(entry_id,tag_id) VALUES(?,?)');
     for (const tag of tagIds) ins.run(id, tag);
+    const insCame = db.prepare('INSERT INTO entry_climaxes(entry_id,user_id) VALUES(?,?)');
+    for (const uid of came) insCame.run(id, uid);
     return { id };
   });
 }
@@ -262,7 +272,7 @@ async function api(req, res, url) {
 
   if (p === '/api/setup' && m === 'POST') {
     if (auth.isSetup()) throw new HttpError(403, 'Bereits eingerichtet');
-    if (auth.needsMigration()) throw new HttpError(403, 'Bitte zuerst das bestehende Konto übernehmen');
+    if (auth.needsMigration()) throw new HttpError(403, 'Bitte die Seite neu laden. Danach das bisherige Passwort verwenden und einen Namen wählen.');
     const b = await readBody(req);
     const created = auth.createUser({ name: cleanName(b.name), password: cleanPassword(b.password), role: 'dom' });
     const s = auth.createSession(created.id);
@@ -586,7 +596,7 @@ function serveStatic(req, res, url) {
   const ext = path.extname(file);
   send(res, 200, fs.readFileSync(file), {
     'Content-Type': MIME[ext] || 'application/octet-stream',
-    'Cache-Control': ext === '.html' || rel === '/sw.js' ? 'no-cache' : 'public, max-age=3600',
+    'Cache-Control': ['.html', '.js', '.css', '.webmanifest'].includes(ext) || rel === '/sw.js' ? 'no-cache' : 'public, max-age=3600',
   });
 }
 

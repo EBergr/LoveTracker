@@ -1,4 +1,4 @@
-const CACHE = 'lovetracker-v9';
+const CACHE = 'lovetracker-v12';
 const SHELL = ['/', '/app.js', '/style.css', '/theme.js', '/manifest.webmanifest', '/icon-192.png'];
 
 self.addEventListener('install', (e) => {
@@ -15,7 +15,7 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin || url.pathname.startsWith('/api/')) return;
   e.respondWith(
-    fetch(e.request)
+    fetch(e.request, { cache: 'no-store' })
       .then((r) => {
         const copy = r.clone();
         if (r.ok) caches.open(CACHE).then((c) => c.put(e.request, copy));
