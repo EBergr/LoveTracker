@@ -59,10 +59,14 @@ html, body {
   color: var(--text);
   font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   font-feature-settings: "tnum" 1;
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  max-width: 100%;
   height: 100%;
   overflow: hidden;
   overscroll-behavior: none;
-  touch-action: manipulation;
+  touch-action: pan-y;
 }
 body { min-height: 100dvh; min-height: 100vh; }
 body.sheet-open { overflow: hidden; }
@@ -242,7 +246,8 @@ button.chip { color: var(--text); }
   border-radius: var(--r-sm);
 }
 .cal-title:active { background: var(--card2) !important; }
-.cal-hint { color: var(--accent-ink); font-size: .78rem; font-weight: 500; }
+.cal-hint { color: var(--accent-ink); font-size: .78rem; font-weight: 500; line-height: 1.25; }
+.cal-count { font-size: 1rem; font-weight: 600; color: var(--text); }
 .grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
 
 /* Jahresübersicht */
@@ -394,7 +399,7 @@ dialog.sheet {
   overflow: hidden;
   margin: auto auto 0;
   width: 100%;
-  max-width: 720px;
+  max-width: 100%;
   max-height: min(92dvh, 92vh);
   border-radius: 20px 20px 0 0;
 }
