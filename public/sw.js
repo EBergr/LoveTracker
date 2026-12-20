@@ -1,4 +1,4 @@
-const CACHE = 'lovetracker-v10';
+const CACHE = 'lovetracker-v11';
 const SHELL = ['/', '/app.js', '/style.css', '/theme.js', '/manifest.webmanifest', '/icon-192.png'];
 
 self.addEventListener('install', (e) => {

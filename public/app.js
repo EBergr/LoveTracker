@@ -13,7 +13,7 @@ const S = {
   filterTag: '', search: '', dsSearch: '', statTab: 'overview', year: '', passkeys: false,
   theme: 'dark', calZoom: 'month', // 'month' | 'year'
   dsTab: 'regeln', violFilter: 'open', violSearch: '', violYear: '', violMonth: '', trash: false,
-  passkeyOpts: null,
+  passkeyReady: null,
   version: APP_VERSION,
 };
 
@@ -209,6 +209,7 @@ async function boot() {
 
 function render() {
   $app.replaceChildren();
+  $app.classList.toggle('cal-lock', !!(S.loaded && S.setup && S.authed && !S.trash && S.tab === 'cal' && S.calZoom === 'month'));
   if (!S.loaded) return;
   if (!S.setup || !S.authed) return $app.append(authView());
   if (S.trash) {
@@ -283,13 +284,18 @@ function passkeyError(e) {
 }
 async function preparePasskey() {
   if (!passkeySupported()) return null;
-  S.passkeyOpts = api('POST', '/api/passkey/register-options', {});
-  try { return await S.passkeyOpts; }
-  catch (e) { S.passkeyOpts = null; throw e; }
+  try {
+    S.passkeyReady = await api('POST', '/api/passkey/register-options', {});
+    return S.passkeyReady;
+  } catch (e) {
+    S.passkeyReady = null;
+    throw e;
+  }
 }
 async function passkeyRegister(name) {
-  const ready = S.passkeyOpts ? await S.passkeyOpts : await preparePasskey();
-  S.passkeyOpts = null;
+  const ready = S.passkeyReady;
+  S.passkeyReady = null;
+  if (!ready) throw new Error('Passkey wird vorbereitet. Bitte gleich noch einmal tippen.');
   const { cid, options } = ready;
   const cred = await navigator.credentials.create({ publicKey: {
     challenge: b64.dec(options.challenge), rp: options.rp,
@@ -437,7 +443,7 @@ function monthCalView() {
   const nav = (delta) => () => { S.month = new Date(y, m + delta, 1); render(); };
   const sel = entriesOn(S.selected);
 
-  return h('div', null,
+  return h('div', { class: 'cal-month' },
     h('div', { class: 'cal-head' },
       h('button', { onclick: nav(-1), 'aria-label': 'Voriger Monat' }, icon('chevronL', 18)),
       h('button', {
@@ -449,8 +455,7 @@ function monthCalView() {
       h('button', { onclick: nav(1), 'aria-label': 'Nächster Monat' }, icon('chevronR', 18))),
     h('div', { class: 'grid' }, cells),
     h('h2', { class: 'plain' }, fmtDate(S.selected)),
-    sel.length ? sel.map(entryCard) : h('p', { class: 'muted' }, 'Kein Eintrag an diesem Tag'),
-    h('button', { class: 'btn sec block', onclick: () => openEditor(null, S.selected) }, 'Eintrag für diesen Tag'));
+    h('div', { class: 'cal-entries' }, sel.length ? sel.map(entryCard) : h('p', { class: 'muted' }, 'Kein Eintrag an diesem Tag')));
 }
 
 function entryMeta(e) {
