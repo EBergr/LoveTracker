@@ -542,6 +542,9 @@ html[data-theme="light"] .day.has {
 .badge.done { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 40%, transparent); }
 .upload { width: 100%; margin-top: 10px; border: 1px dashed var(--line); border-radius: var(--r-md); padding: 18px; text-align: center; color: var(--text2); background: var(--card); }
 .user-card { display: flex; justify-content: space-between; gap: 12px; align-items: center; }
+.user-card .user-head { display: flex; justify-content: space-between; gap: 12px; align-items: center; width: 100%; }
+.user-card.own { flex-direction: column; align-items: stretch; padding-bottom: 0; }
+.user-card.own details.account { margin: 4px -16px 0; border-top: 1px solid var(--line); }
 .role { font-size: .75rem; color: var(--accent-ink); }
 .fab-stack {
   position: fixed;
@@ -577,7 +580,7 @@ nav button { font-size: .62rem; }
 .row.baseline { align-items: baseline; }
 .d.tight { margin: 0; }
 details.account { padding: 0; }
-details.account > summary { cursor: pointer; padding: 16px; font-weight: 500; }
+details.account > summary { cursor: pointer; padding: 14px 16px; font-weight: 500; }
 details.account[open] > summary { border-bottom: 1px solid var(--line); }
 details.account .account-body { padding: 4px 16px 16px; }
 details.account h2 { margin-top: 16px; }
