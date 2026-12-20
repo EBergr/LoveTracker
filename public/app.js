@@ -1,7 +1,7 @@
 'use strict';
 
 /** Bei jedem Release hier und in package.json hochzählen – sichtbar unter Mehr / Login */
-const APP_VERSION = '1.4.4';
+const APP_VERSION = '1.4.5';
 
 const $app = document.getElementById('app');
 const S = {
