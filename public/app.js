@@ -1,7 +1,7 @@
 'use strict';
 
 /** Bei jedem Release hier und in package.json hochzählen – sichtbar unter Mehr / Login */
-const APP_VERSION = '1.5.2';
+const APP_VERSION = '1.5.3';
 
 const $app = document.getElementById('app');
 const S = {
@@ -793,11 +793,6 @@ function cameCount(userId, year) {
   return S.entries.filter((e) => e.date >= '2027-01-01' && (!year || e.date.startsWith(year)) && (e.came || []).includes(userId)).length;
 }
 
-function cameTiles(year) {
-  return h('div', { class: 'stats' },
-    S.users.map((u) => statStat(cameCount(u.id, year), u.name, year ? `gekommen ${year}` : 'gekommen seit 2027')));
-}
-
 function cameStats() {
   const year = S.violYear && S.violYear !== 'all' ? S.violYear : String(new Date().getFullYear());
   if (year < '2027') {
@@ -838,9 +833,8 @@ function overviewStats(dates) {
       statStat(Math.max(0, daysBetween(last, today)), 'Tage seit dem letzten Mal'), statStat(avg, 'Ø Abstand (Tage, 12 Mon.)'),
       statStat(gaps.length ? Math.max(...gaps) : 0, pauseLabel), statStat(dates[0].slice(0, 4), 'Erster Eintrag'),
       ratings.length && statStat(`${fmt1(avgOf(ratings))} ★`, `Ø Bewertung (${ratings.length}×)`),
-      cl.length && statStat(`${Math.round((cl.filter((e) => e.climax === 'came').length / cl.length) * 100)} %`, `„Gekommen“ (${cl.length}× erfasst)`)),
-    h('h2', null, 'Gekommen'),
-    cameTiles(),
+      cl.length && statStat(`${Math.round((cl.filter((e) => e.climax === 'came').length / cl.length) * 100)} %`, `„Gekommen“ (${cl.length}× erfasst)`),
+      S.users.map((u) => statStat(cameCount(u.id), `${u.name} gekommen`, 'seit 2027'))),
     h('h2', null, 'Letzte 12 Monate'), barRows(months),
     h('h2', null, 'Wochentage'), barRows(DOW.map((d, i) => [d, wd[i]])),
     h('h2', null, 'Tags (gesamt)'), barRows(perTag));
