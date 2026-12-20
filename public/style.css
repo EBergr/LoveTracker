@@ -442,6 +442,7 @@ dialog::backdrop { background: #000a; }
   touch-action: pan-y;
 }
 .dlg-body h1 { font-size: 1.2rem; margin: 0 0 4px; }
+.dlg-body h1:focus { outline: none; }
 .dlg-body label { margin: 10px 0 4px; }
 .dlg-body textarea { min-height: 64px; }
 .dlg-body .opt { padding: 10px 6px; font-size: .9rem; }

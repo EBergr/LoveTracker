@@ -1,7 +1,7 @@
 'use strict';
 
 /** Bei jedem Release hier und in package.json hochzählen – sichtbar unter Mehr / Login */
-const APP_VERSION = '1.5.2';
+const APP_VERSION = '1.5.4';
 
 const $app = document.getElementById('app');
 const S = {
@@ -715,8 +715,9 @@ function openEditor(entry, date) {
     if (!confirm('Eintrag in den Papierkorb legen?')) return;
     await api('DELETE', `/api/entries/${entry.id}`); await reload(); dlg.close(); render();
   };
+  const title = h('h1', { tabindex: '-1' }, entry ? 'Eintrag bearbeiten' : 'Neuer Eintrag');
   const body = h('div', { class: 'dlg-body' },
-    h('h1', null, entry ? 'Eintrag bearbeiten' : 'Neuer Eintrag'),
+    title,
     h('label', null, 'Datum'), dateIn,
     h('label', null, 'Bewertung'), rateBox,
     h('label', null, 'Gekommen'), climaxBox,
@@ -731,6 +732,8 @@ function openEditor(entry, date) {
   document.body.append(dlg);
   document.body.classList.add('sheet-open');
   dlg.showModal();
+  // showModal fokussiert sonst das Datumsfeld und öffnet auf dem iPhone direkt den Datumswähler.
+  title.focus({ preventScroll: true });
 }
 
 // ---------- Statistik ----------
