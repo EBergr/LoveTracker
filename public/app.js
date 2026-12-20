@@ -1,7 +1,7 @@
 'use strict';
 
 /** Bei jedem Release hier und in package.json hochzählen – sichtbar unter Mehr / Login */
-const APP_VERSION = '1.5.5';
+const APP_VERSION = '1.5.6';
 
 const $app = document.getElementById('app');
 const S = {
@@ -187,6 +187,7 @@ function applyTheme(mode, persist) {
   if (scheme) scheme.setAttribute('content', theme);
   const bar = document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');
   if (bar) bar.setAttribute('content', theme === 'light' ? 'default' : 'black-translucent');
+  document.cookie = 'lt-theme=' + theme + '; path=/; max-age=31536000; samesite=lax';
   if (persist) localStorage.setItem(THEME_KEY, theme);
   S.theme = theme;
 }
@@ -195,11 +196,11 @@ function themeToggle() {
   return h('div', { class: 'theme-toggle', role: 'group', 'aria-label': 'Darstellung' },
     h('button', {
       type: 'button', class: theme === 'light' ? 'on' : '', title: 'Hell', 'aria-label': 'Helles Design',
-      onclick: () => { applyTheme('light', true); render(); },
+      onclick: () => { applyTheme('light', true); location.reload(); },
     }, icon('sun', 16)),
     h('button', {
       type: 'button', class: theme === 'dark' ? 'on' : '', title: 'Dunkel', 'aria-label': 'Dunkles Design',
-      onclick: () => { applyTheme('dark', true); render(); },
+      onclick: () => { applyTheme('dark', true); location.reload(); },
     }, icon('moon', 16)));
 }
 

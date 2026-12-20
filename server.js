@@ -596,10 +596,14 @@ function serveStatic(req, res, url) {
   const ext = path.extname(file);
   let body = fs.readFileSync(file);
   if (rel === '/index.html') {
+    const light = cookies(req)['lt-theme'] === 'light';
     body = Buffer.from(body.toString('utf8')
       .replace('href="/style.css"', `href="/style.css?v=${APP_VERSION}"`)
       .replace('src="/theme.js"', `src="/theme.js?v=${APP_VERSION}"`)
-      .replace('src="/app.js"', `src="/app.js?v=${APP_VERSION}"`));
+      .replace('src="/app.js"', `src="/app.js?v=${APP_VERSION}"`)
+      .replace('content="#161513"', light ? 'content="#f7f4ee"' : 'content="#161513"')
+      .replace('name="color-scheme" content="dark"', light ? 'name="color-scheme" content="light"' : 'name="color-scheme" content="dark"')
+      .replace('content="black-translucent"', light ? 'content="default"' : 'content="black-translucent"'));
   }
   send(res, 200, body, {
     'Content-Type': MIME[ext] || 'application/octet-stream',
