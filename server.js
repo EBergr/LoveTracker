@@ -1,8 +1,10 @@
 'use strict';
+require('./lib/restore-boot');
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const { db, tx } = require('./lib/db');
+const backup = require('./lib/backup');
 const auth = require('./lib/auth');
 const importer = require('./lib/importer');
 const store = require('./lib/store');
@@ -42,6 +44,27 @@ function send(res, status, body, headers = {}) {
 }
 const json = (res, data, status = 200, headers = {}) =>
   send(res, status, JSON.stringify(data), { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...headers });
+
+function readRaw(req, limit = backup.MAX_ARCHIVE) {
+  return new Promise((resolve, reject) => {
+    let size = 0;
+    const chunks = [];
+    req.on('data', (c) => {
+      size += c.length;
+      if (size > limit) { reject(new HttpError(413, 'Datei zu groß')); req.destroy(); return; }
+      chunks.push(c);
+    });
+    req.on('end', () => resolve(Buffer.concat(chunks)));
+    req.on('error', reject);
+  });
+}
+
+function headerPassphrase(req) {
+  const raw = req.headers['x-backup-passphrase'];
+  if (!raw) return '';
+  try { return decodeURIComponent(String(raw)); }
+  catch { throw new HttpError(400, 'Passphrase ungültig'); }
+}
 
 function readBody(req, limit = 10 * 1024 * 1024) {
   return new Promise((resolve, reject) => {
@@ -225,8 +248,26 @@ async function api(req, res, url) {
     return send(res, 200, Buffer.from(img.data), { 'Content-Type': img.mime, 'Cache-Control': 'private, max-age=3600' });
   }
 
-  if (m !== 'GET' && !String(req.headers['content-type'] || '').startsWith('application/json') && m !== 'DELETE') {
+  const backupUpload = p === '/api/backup/restore' && m === 'POST';
+  if (backupUpload && !String(req.headers['content-type'] || '').startsWith('application/octet-stream')) {
+    throw new HttpError(415, 'Backup-Datei erwartet');
+  }
+  if (m !== 'GET' && !backupUpload && !String(req.headers['content-type'] || '').startsWith('application/json') && m !== 'DELETE') {
     throw new HttpError(415, 'JSON erwartet');
+  }
+
+  if (p === '/api/backup/restore' && m === 'POST' && !auth.isSetup()) {
+    if (auth.rateLimited(ip)) throw new HttpError(429, 'Zu viele Versuche – bitte eine Minute warten');
+    if (String(req.headers['x-backup-confirm'] || '') !== 'ja') throw new HttpError(400, 'Bestätigung fehlt');
+    try {
+      backup.prepareRestore(await readRaw(req), headerPassphrase(req));
+    } catch (e) {
+      auth.noteFail(ip);
+      throw e instanceof HttpError ? e : new HttpError(e.status || 400, e.message);
+    }
+    auth.clearFails(ip);
+    restartAfterRestore = true;
+    return json(res, { ok: true, restart: true });
   }
 
   if (p === '/api/setup' && m === 'POST') {
@@ -500,6 +541,31 @@ async function api(req, res, url) {
     catch (e) { throw new HttpError(400, e.message); }
   }
 
+  if (p === '/api/backup/status' && m === 'GET') {
+    requireDom(user);
+    return json(res, backup.status());
+  }
+  if (p === '/api/backup/download' && m === 'POST') {
+    requireDom(user);
+    const b = await readBody(req);
+    let packed;
+    try { packed = backup.createEncryptedBackup(b.passphrase); }
+    catch (e) { throw e instanceof HttpError ? e : new HttpError(e.status || 400, e.message); }
+    return send(res, 200, packed.body, {
+      'Content-Type': 'application/octet-stream',
+      'Content-Disposition': `attachment; filename="${packed.filename}"`,
+      'Cache-Control': 'no-store',
+    });
+  }
+  if (p === '/api/backup/restore' && m === 'POST') {
+    requireDom(user);
+    if (String(req.headers['x-backup-confirm'] || '') !== 'ja') throw new HttpError(400, 'Bestätigung fehlt');
+    try { backup.prepareRestore(await readRaw(req), headerPassphrase(req)); }
+    catch (e) { throw e instanceof HttpError ? e : new HttpError(e.status || 400, e.message); }
+    restartAfterRestore = true;
+    return json(res, { ok: true, restart: true });
+  }
+
   if (p === '/api/export.json' && m === 'GET') {
     return send(res, 200, JSON.stringify({ ...allData(), ds: store.dsExport() }, null, 2), {
       'Content-Type': 'application/json; charset=utf-8',
@@ -541,10 +607,22 @@ function serveStatic(req, res, url) {
   });
 }
 
+let restartAfterRestore = false;
+
 const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, 'http://localhost');
-    if (url.pathname.startsWith('/api/')) return await api(req, res, url);
+    if (url.pathname.startsWith('/api/')) {
+      await api(req, res, url);
+      if (restartAfterRestore) {
+        restartAfterRestore = false;
+        setTimeout(() => {
+          server.close(() => process.exit(0));
+          setTimeout(() => process.exit(0), 2000);
+        }, 250);
+      }
+      return;
+    }
     if (req.method !== 'GET' && req.method !== 'HEAD') throw new HttpError(405, 'Methode nicht erlaubt');
     return serveStatic(req, res, url);
   } catch (e) {

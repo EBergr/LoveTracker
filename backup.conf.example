@@ -1,0 +1,33 @@
+# LoveTracker — Konfiguration für scripts/backup-daily.sh
+# Kopieren nach backup.conf (liegt in .gitignore):
+#   cp backup.conf.example backup.conf && chmod 600 backup.conf
+#
+# Cloudflare R2:
+#   Eigenen Bucket anlegen, z. B. lovetracker-backups, Jurisdiction EU.
+#   Nicht die Buckets von Falldoku oder BP-Tool mitbenutzen.
+#   rclone-Endpoint: https://<ACCOUNT_ID>.eu.r2.cloudflarestorage.com
+#   Cron: 30 3 * * * (täglich 03:30, nach den anderen Apps)
+
+# rclone-Remote-Name (wie in `rclone config` angelegt)
+RCLONE_REMOTE="r2-lovetracker"
+
+# R2-Bucket-Name
+RCLONE_PATH="lovetracker-backups"
+
+# Anzahl lokaler verschlüsselter Archive (älteste werden gelöscht)
+LOCAL_RETENTION=7
+
+# Passphrase-Datei für GPG-Verschlüsselung (chmod 600)
+GPG_PASSPHRASE_FILE="/opt/lovetracker/backups/.gpg-passphrase"
+
+# Präfix für Archivdateien (lovetracker_YYYYMMDD_HHMMSS.tar.gz.gpg)
+BACKUP_PREFIX="lovetracker"
+
+# PM2-Prozessname (für backup-restore.sh)
+PM2_APP_NAME="lovetracker"
+
+# SQLite-Datenverzeichnis (muss zu DATA_DIR in ecosystem.config.cjs passen)
+DATA_DIR="/opt/lovetracker/data"
+
+# Lokales Backup-Verzeichnis
+BACKUP_DIR="/opt/lovetracker/backups"

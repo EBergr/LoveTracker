@@ -1,7 +1,7 @@
 'use strict';
 
 /** Bei jedem Release hier und in package.json hochzählen – sichtbar unter Mehr / Login */
-const APP_VERSION = '1.4.5';
+const APP_VERSION = '1.5.0';
 
 const $app = document.getElementById('app');
 const S = {
@@ -381,7 +381,120 @@ function authView() {
     pickers,
     (fresh || migrate) && name,
     pw, (fresh || migrate) && pw2, err,
-    h('button', { class: S.passkeys && !fresh && !migrate ? 'btn sec' : 'btn', onclick: go }, fresh || migrate ? 'Speichern' : 'Anmelden'));
+    h('button', { class: S.passkeys && !fresh && !migrate ? 'btn sec' : 'btn', onclick: go }, fresh || migrate ? 'Speichern' : 'Anmelden'),
+    !S.setup && restoreSetupCard());
+}
+
+async function waitUntilBack() {
+  for (let i = 0; i < 40; i++) {
+    await new Promise((r) => setTimeout(r, 500));
+    try {
+      await refreshState();
+      return;
+    } catch { /* Server startet neu */ }
+  }
+  throw new Error('Server antwortet nicht. Bitte LoveTracker neu starten und die Seite neu laden.');
+}
+
+async function uploadBackup(file, passphrase) {
+  const r = await fetch('/api/backup/restore', {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: {
+      'Content-Type': 'application/octet-stream',
+      'X-Backup-Passphrase': encodeURIComponent(passphrase || ''),
+      'X-Backup-Confirm': 'ja',
+    },
+    body: file,
+  });
+  let data = null;
+  try { data = await r.json(); } catch { /* leer */ }
+  if (!r.ok) throw new Error(data?.error || `Fehler ${r.status}`);
+  return data;
+}
+
+function restoreSetupCard() {
+  const pass = h('input', { type: 'password', autocomplete: 'off', placeholder: 'Backup-Passphrase' });
+  const err = h('div', { class: 'err' });
+  const pick = () => {
+    const inp = h('input', { type: 'file', accept: '.gpg,.tar.gz.gpg,application/octet-stream' });
+    inp.addEventListener('change', async () => {
+      const file = inp.files[0];
+      if (!file) return;
+      err.textContent = '';
+      if (!confirm('Backup einspielen? Die leere Installation wird durch den Inhalt des Backups ersetzt.')) return;
+      try {
+        await uploadBackup(file, pass.value);
+        await waitUntilBack();
+        render();
+      } catch (e) { err.textContent = e.message; }
+    });
+    inp.click();
+  };
+  return h('div', { class: 'card stack restore-card' },
+    h('b', null, 'Backup einspielen'),
+    h('p', { class: 'muted' }, 'Für einen neuen Server: verschlüsseltes Backup wählen und die Passphrase eingeben. Danach mit den bisherigen Namen und Passwörtern anmelden.'),
+    pass, err,
+    h('button', { class: 'btn sec', type: 'button', onclick: pick }, icon('upload', 16), 'Backup-Datei wählen'));
+}
+
+function backupCard() {
+  const pass = h('input', { type: 'password', autocomplete: 'off', placeholder: 'Passphrase, falls nicht auf dem Server hinterlegt' });
+  const status = h('p', { class: 'muted' }, 'Status wird geladen…');
+  const err = h('div', { class: 'err' });
+  api('GET', '/api/backup/status').then((st) => {
+    const bits = [];
+    bits.push(st.passphraseConfigured ? 'Server-Passphrase ist hinterlegt.' : 'Keine Server-Passphrase hinterlegt – beim Laden eine Passphrase eingeben.');
+    if (!st.gpg || !st.tar) bits.push('Auf dem Server fehlen gpg oder tar.');
+    status.textContent = bits.join(' ');
+  }).catch((e) => { status.textContent = e.message; });
+
+  const download = async () => {
+    err.textContent = '';
+    try {
+      const r = await fetch('/api/backup/download', {
+        method: 'POST', credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ passphrase: pass.value }),
+      });
+      if (!r.ok) {
+        let data = null;
+        try { data = await r.json(); } catch { /* leer */ }
+        throw new Error(data?.error || `Fehler ${r.status}`);
+      }
+      const blob = await r.blob();
+      const name = /filename="([^"]+)"/.exec(r.headers.get('Content-Disposition') || '')?.[1] || 'lovetracker-backup.tar.gz.gpg';
+      const a = h('a', { href: URL.createObjectURL(blob), download: name });
+      document.body.append(a);
+      a.click();
+      a.remove();
+    } catch (e) { err.textContent = e.message; }
+  };
+
+  const restore = () => {
+    const inp = h('input', { type: 'file', accept: '.gpg,.tar.gz.gpg,application/octet-stream' });
+    inp.addEventListener('change', async () => {
+      const file = inp.files[0];
+      if (!file) return;
+      err.textContent = '';
+      if (!confirm('Backup einspielen? Alle aktuellen Daten werden durch das Backup ersetzt.')) return;
+      try {
+        await uploadBackup(file, pass.value);
+        S.authed = false;
+        S.user = null;
+        await waitUntilBack();
+        render();
+      } catch (e) { err.textContent = e.message; }
+    });
+    inp.click();
+  };
+
+  return h('div', { class: 'card stack' },
+    h('p', { class: 'muted' }, 'Vollständiges, verschlüsseltes Backup inklusive Nutzer, D/S, Bildern, Papierkorb und Importzuordnung. CSV und JSON sind nur Auszüge.'),
+    status, pass, err,
+    h('div', { class: 'row' },
+      h('button', { class: 'btn', type: 'button', onclick: download }, icon('download', 16), 'Backup laden'),
+      h('button', { class: 'btn sec', type: 'button', onclick: restore }, icon('upload', 16), 'Backup einspielen')));
 }
 
 // ---------- Kalender ----------
@@ -825,6 +938,8 @@ function settingsView() {
     h('div', { class: 'card row' },
       h('a', { class: 'btn sec', href: '/api/export.csv' }, icon('download', 16), 'CSV'),
       h('a', { class: 'btn sec', href: '/api/export.json' }, icon('download', 16), 'JSON')),
+    isDom() && h('h2', null, 'Backup'),
+    isDom() && backupCard(),
     h('h2', null, 'Sitzung'),
     h('button', { class: 'btn sec block', onclick: async () => { await api('POST', '/api/logout', {}); S.authed = false; S.user = null; S.entries = []; S.rules = []; S.positions = []; S.violations = []; await refreshState(); render(); } }, icon('logout', 16), 'Abmelden'),
     h('p', { class: 'version foot' }, `LoveTracker ${S.version || APP_VERSION}`));

@@ -13,6 +13,7 @@ Privates, selbst gehostetes Logbuch für zwei als PWA. Ein Passwort, ein Account
 - **Passkey-Login** (Fingerabdruck/Gesicht/PIN) zusätzlich zum Passwort
 - CSV-Import mit **anpassbarer Zuordnung** (Wert → Tag / Notiz / ignorieren), jederzeit neu anwendbar
 - Export als CSV/JSON
+- Vollbackup: verschlüsseltes Archiv laden und wieder einspielen, täglich nach Cloudflare R2
 - Installierbar als App (PWA), Daten liegen nur in einer lokalen SQLite-Datei
 
 ## Voraussetzungen
@@ -22,7 +23,8 @@ Auf Servern mit älterem System-Node: Node 22 **parallel** unter `/opt/node22` i
 
 ## Start
 
-Schritt-für-Schritt-Installation unter `/opt/lovetracker`: siehe **[INSTALL.md](INSTALL.md)**.
+Schritt-für-Schritt-Installation unter `/opt/lovetracker`: siehe **[INSTALL.md](INSTALL.md)**.  
+Backup, R2 und Serverumzug: **[docs/BACKUP-R2.md](docs/BACKUP-R2.md)** und **[docs/SERVER-UMZUG.md](docs/SERVER-UMZUG.md)**.
 
 Kurz:
 
@@ -84,7 +86,7 @@ manuell angelegte Einträge bleiben unberührt (spätere Änderungen an importie
 - Passwort wird mit scrypt gehasht, Sitzungen laufen 30 Tage, Login hat eine Bremse gegen Raten.
 - Der Service Worker cached nur die App-Hülle, nie Daten.
 - `data/`, `*.csv` und `myPillLog.txt` stehen in `.gitignore` – **niemals Daten ins Repo committen**, am besten ein privates Repo nutzen.
-- Backup: Datei `data/ourlog.db` kopieren (oder regelmäßig den JSON-Export ziehen).
+- Backup: unter *Mehr → Backup* ein verschlüsseltes Archiv laden oder `./backup.sh` nutzen. Der JSON-Export ist nur ein Auszug und lässt sich nicht zurückspielen. Einrichtung von R2: [docs/BACKUP-R2.md](docs/BACKUP-R2.md).
 
 ## Lizenz
 
