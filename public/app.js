@@ -1,7 +1,7 @@
 'use strict';
 
 /** Bei jedem Release hier und in package.json hochzählen – sichtbar unter Mehr / Login */
-const APP_VERSION = '1.4.2';
+const APP_VERSION = '1.4.3';
 
 const $app = document.getElementById('app');
 const S = {
@@ -414,7 +414,7 @@ function yearCalView() {
         type: 'button', class: 'cal-title',
         onclick: () => { S.calZoom = 'month'; render(); },
         title: 'Zur Monatsansicht',
-      }, h('b', null, String(y)), h('div', { class: 'muted' }, `${yearDays} Tage · Monat`)),
+      }, h('b', null, String(y)), h('div', { class: 'cal-hint' }, `${yearDays} Tage · Zur Monatsansicht`)),
       h('button', { onclick: () => { S.month = new Date(y + 1, 0, 1); render(); }, 'aria-label': 'Nächstes Jahr' }, icon('chevronR', 18))),
     h('div', { class: 'year-grid' }, months));
 }
@@ -451,7 +451,7 @@ function monthCalView() {
         onclick: () => { S.calZoom = 'year'; render(); },
         title: 'Jahresübersicht',
         'aria-label': 'Jahresübersicht öffnen',
-      }, h('b', null, `${MONTHS[m]} ${y}`), h('div', { class: 'muted' }, `${monthDays} Tage · Jahr`)),
+      }, h('b', null, `${MONTHS[m]} ${y}`), h('div', { class: 'cal-hint' }, `${monthDays} Tage · Zur Jahresübersicht`)),
       h('button', { onclick: nav(1), 'aria-label': 'Nächster Monat' }, icon('chevronR', 18))),
     h('div', { class: 'grid' }, cells),
     h('h2', { class: 'plain' }, fmtDate(S.selected)),

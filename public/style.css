@@ -242,6 +242,7 @@ button.chip { color: var(--text); }
   border-radius: var(--r-sm);
 }
 .cal-title:active { background: var(--card2) !important; }
+.cal-hint { color: var(--accent-ink); font-size: .78rem; font-weight: 500; }
 .grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
 
 /* Jahresübersicht */
