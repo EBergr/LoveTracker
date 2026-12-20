@@ -163,15 +163,27 @@ Rohdaten bleiben in der DB; unter **Zuordnung** jederzeit neu anwenden. Manuell 
 
 ## 7. Backup
 
+Vollständige Anleitung: [docs/BACKUP-R2.md](docs/BACKUP-R2.md). Umzug auf einen neuen Server: [docs/SERVER-UMZUG.md](docs/SERVER-UMZUG.md).
+
+Kurz auf dem Server:
+
 ```bash
-# SQLite-Datei sichern (App kurz stoppen oder bei WAL beide Dateien mitnehmen)
-cp /opt/lovetracker/data/ourlog.db ~/backup/ourlog-$(date +%F).db
-# optional:
-cp /opt/lovetracker/data/ourlog.db-wal ~/backup/ 2>/dev/null || true
-cp /opt/lovetracker/data/ourlog.db-shm ~/backup/ 2>/dev/null || true
+sudo apt install -y sqlite3 gnupg tar
+cd /opt/lovetracker
+cp backup.conf.example backup.conf && chmod 600 backup.conf
+mkdir -p backups
+openssl rand -base64 32 > backups/.gpg-passphrase && chmod 600 backups/.gpg-passphrase
+chmod +x backup.sh scripts/backup-daily.sh scripts/backup-restore.sh
+./backup.sh
 ```
 
-Oder in der App: **Mehr → Export → JSON/CSV**.
+In der App kann ein Dom unter **Mehr → Backup** dasselbe Archiv laden und später wieder einspielen. CSV und JSON unter Export sind keine vollständigen Backups.
+
+Wiederherstellen aus R2:
+
+```bash
+./scripts/backup-restore.sh --from-r2 lovetracker_YYYYMMDD_HHMMSS.tar.gz.gpg
+```
 
 ## 8. Update der App
 
@@ -191,6 +203,8 @@ pm2 restart lovetracker
 - [ ] `DATA_DIR=/opt/lovetracker/data`  
 - [ ] PM2 zeigt Interpreter `/opt/node22/bin/node`  
 - [ ] HTTPS-Proxy auf Port 3007  
-- [ ] Passwort gesetzt, optional Passkey  
+- [ ] Erstes Dom-Konto angelegt, optional Passkey  
 - [ ] CSV importiert (falls vorhanden)  
 - [ ] Backup-Pfad notiert  
+- [ ] GPG-Passphrase im Passwort-Manager  
+- [ ] R2-Bucket und Cron, falls Offsite-Backup gewünscht  

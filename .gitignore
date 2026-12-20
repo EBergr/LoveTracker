@@ -5,3 +5,12 @@ data/
 *.csv
 myPillLog.txt
 .env
+
+# Backup (nur auf dem Server, nicht committen)
+backups/
+backup.conf
+backups/.gpg-passphrase
+backups/.backup-state
+backups/.backup.lock
+backups/.staging.*
+backups/.restore.*
