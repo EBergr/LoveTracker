@@ -163,8 +163,31 @@ input, select, textarea {
 }
 input[type="date"] {
   display: block;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
   min-height: 48px;
+  box-sizing: border-box;
   text-align: left;
+  color: inherit;
+  /* iOS zeichnet Datumsfelder als native Kontrolle und erzwingt content-box.
+     width:100% plus Padding läuft dann rechts über den Rand. Ohne native
+     Darstellung gilt die eigene Box; der Datumswähler öffnet weiterhin. */
+  -webkit-appearance: none;
+  appearance: none;
+}
+input[type="date"]::-webkit-date-and-time-value {
+  text-align: left;
+  min-height: 1.2em;
+  margin: 0;
+}
+input[type="date"]::-webkit-datetime-edit {
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+}
+input[type="date"]::-webkit-calendar-picker-indicator {
+  margin: 0;
 }
 textarea { min-height: 96px; resize: vertical; }
 input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
@@ -449,7 +472,9 @@ dialog::backdrop { background: #000a; }
 .dlg-body {
   flex: 1 1 auto;
   min-height: 0;
-  overflow: auto;
+  min-width: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
   -webkit-overflow-scrolling: touch;
   padding: 16px 16px 8px;
   overscroll-behavior: none;
