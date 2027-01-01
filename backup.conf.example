@@ -4,7 +4,7 @@
 #
 # Cloudflare R2:
 #   Eigenen Bucket anlegen, z. B. lovetracker-backups, Jurisdiction EU.
-#   Nicht die Buckets von Falldoku oder BP-Tool mitbenutzen.
+#   Einen eigenen Bucket nur für LoveTracker verwenden.
 #   rclone-Endpoint: https://<ACCOUNT_ID>.eu.r2.cloudflarestorage.com
 #   Cron: 30 3 * * * (täglich 03:30, nach den anderen Apps)
 

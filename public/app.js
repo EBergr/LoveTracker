@@ -1,7 +1,9 @@
 'use strict';
 
 /** Bei jedem Release hier und in package.json hochzählen – sichtbar unter Mehr / Login */
-const APP_VERSION = '1.5.7';
+const APP_VERSION = '1.6.0';
+const t = (key, vars) => I18N.t(key, vars);
+const tx = (msg) => I18N.translateError(msg);
 
 const $app = document.getElementById('app');
 const S = {
@@ -127,14 +129,28 @@ function pad(n) { return String(n).padStart(2, '0'); }
 function iso(d) { return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; }
 function parse(s) { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); }
 function firstOfMonth(d) { return new Date(d.getFullYear(), d.getMonth(), 1); }
-const MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
-const DOW = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-const DOW_LONG = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'];
-const fmtDate = (s) => { const d = parse(s); return `${DOW_LONG[d.getDay()].slice(0, 2)}, ${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()}`; };
+const months = () => I18N.months();
+const monthsShort = () => I18N.monthsShort();
+const dow = () => I18N.dow();
+const dowShort = () => I18N.dowShort();
+const fmtDate = (s) => {
+  const d = parse(s);
+  if (I18N.lang() === 'en') return `${dowShort()[d.getDay()]}, ${monthsShort()[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`;
+  return `${dowShort()[d.getDay()]}, ${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()}`;
+};
+const fmtDay = (s) => {
+  if (!s) return '';
+  if (I18N.lang() === 'en') {
+    const d = parse(s);
+    return `${monthsShort()[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`;
+  }
+  return s.split('-').reverse().join('.');
+};
 const fmtStamp = (iso) => {
   if (!iso) return '';
   const d = new Date(iso);
   if (isNaN(d)) return String(iso);
+  if (I18N.lang() === 'en') return `${monthsShort()[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}, ${pad(d.getHours())}:${pad(d.getMinutes())}`;
   return `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()}, ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 };
 const isDom = () => S.user?.role === 'dom';
@@ -150,8 +166,8 @@ async function api(method, url, body) {
   });
   let data = null;
   try { data = await r.json(); } catch { /* leer */ }
-  if (r.status === 401 && !/\/api\/(login|setup)/.test(url)) { S.authed = false; render(); throw new Error('Nicht angemeldet'); }
-  if (!r.ok) throw new Error(data?.error || `Fehler ${r.status}`);
+  if (r.status === 401 && !/\/api\/(login|setup)/.test(url)) { S.authed = false; render(); throw new Error(t('notSignedIn')); }
+  if (!r.ok) throw new Error(tx(data?.error || t('errorStatus', { status: r.status })));
   return data;
 }
 async function reload() {
@@ -194,15 +210,29 @@ function applyTheme(mode, persist) {
 }
 function themeToggle() {
   const theme = currentTheme();
-  return h('div', { class: 'theme-toggle', role: 'group', 'aria-label': 'Darstellung' },
+  return h('div', { class: 'theme-toggle', role: 'group', 'aria-label': t('theme') },
     h('button', {
-      type: 'button', class: theme === 'light' ? 'on' : '', title: 'Hell', 'aria-label': 'Helles Design',
+      type: 'button', class: theme === 'light' ? 'on' : '', title: t('themeLight'), 'aria-label': t('themeLightAria'),
       onclick: () => { applyTheme('light', true); location.reload(); },
     }, icon('sun', 16)),
     h('button', {
-      type: 'button', class: theme === 'dark' ? 'on' : '', title: 'Dunkel', 'aria-label': 'Dunkles Design',
+      type: 'button', class: theme === 'dark' ? 'on' : '', title: t('themeDark'), 'aria-label': t('themeDarkAria'),
       onclick: () => { applyTheme('dark', true); location.reload(); },
     }, icon('moon', 16)));
+}
+function langToggle() {
+  const cur = I18N.lang();
+  const pick = (code) => {
+    if (I18N.lang() === code) return;
+    I18N.setLang(code);
+    render();
+  };
+  return h('div', { class: 'theme-toggle lang-toggle', role: 'group', 'aria-label': t('language') },
+    h('button', { type: 'button', class: cur === 'de' ? 'on' : '', title: 'Deutsch', 'aria-label': 'Deutsch', onclick: () => pick('de') }, 'DE'),
+    h('button', { type: 'button', class: cur === 'en' ? 'on' : '', title: 'English', 'aria-label': 'English', onclick: () => pick('en') }, 'EN'));
+}
+function prefBar() {
+  return h('div', { class: 'theme-bar' }, langToggle(), themeToggle());
 }
 
 let touchStartX = 0;
@@ -259,7 +289,7 @@ function render() {
 }
 
 function navBar() {
-  const items = [['cal', 'calendar', 'Kalender'], ['list', 'list', 'Liste'], ['ds', 'ds', 'D/S'], ['stats', 'chart', 'Statistik'], ['set', 'settings', 'Mehr']];
+  const items = [['cal', 'calendar', t('navCal')], ['list', 'list', t('navList')], ['ds', 'ds', t('navDs')], ['stats', 'chart', t('navStats')], ['set', 'settings', t('navMore')]];
   return h('nav', null, ...items.map(([k, i, l]) =>
     h('button', { class: S.tab === k && !S.trash ? 'on' : '', onclick: () => { S.tab = k; S.trash = false; render(); } },
       i === 'ds' ? triskelion(20) : icon(i, 20), l)));
@@ -267,8 +297,8 @@ function navBar() {
 
 function fabButton() {
   const wrap = h('div', { class: 'fab-stack' });
-  const trashBtn = h('button', { class: 'fab trashbin', 'aria-label': 'Papierkorb', hidden: true, onclick: () => { S.trash = true; render(); } }, icon('trash', 18));
-  const plus = h('button', { class: 'fab', 'aria-label': S.tab === 'ds' ? 'Neu' : 'Neuer Eintrag' }, icon('plus', 22));
+  const trashBtn = h('button', { class: 'fab trashbin', 'aria-label': t('trash'), hidden: true, onclick: () => { S.trash = true; render(); } }, icon('trash', 18));
+  const plus = h('button', { class: 'fab', 'aria-label': S.tab === 'ds' ? t('newItem') : t('newEntry') }, icon('plus', 22));
   let timer = null;
   let held = false;
   const start = () => {
@@ -312,9 +342,9 @@ async function passkeyLogin() {
 }
 
 function passkeyError(e) {
-  if (e?.name === 'NotAllowedError') return 'Passkey wurde nicht bestätigt. Bitte erneut tippen und Face ID, Fingerabdruck oder Gerätecode bestätigen.';
-  if (e?.name === 'InvalidStateError') return 'Dieser Passkey ist auf dem Gerät schon vorhanden.';
-  return e?.message || 'Passkey fehlgeschlagen';
+  if (e?.name === 'NotAllowedError') return t('passkeyNotConfirmed');
+  if (e?.name === 'InvalidStateError') return t('passkeyExists');
+  return tx(e?.message) || t('passkeyFailed');
 }
 async function preparePasskey() {
   if (!passkeySupported()) return null;
@@ -329,7 +359,7 @@ async function preparePasskey() {
 async function passkeyRegister(name) {
   const ready = S.passkeyReady;
   S.passkeyReady = null;
-  if (!ready) throw new Error('Passkey wird vorbereitet. Bitte gleich noch einmal tippen.');
+  if (!ready) throw new Error(t('passkeyPreparing'));
   const { cid, options } = ready;
   const cred = await navigator.credentials.create({ publicKey: {
     challenge: b64.dec(options.challenge), rp: options.rp,
@@ -347,24 +377,24 @@ async function passkeyRegister(name) {
 function authView() {
   const fresh = !S.setup && !S.migrate;
   const migrate = !!S.migrate;
-  const name = h('input', { placeholder: 'Name', autocomplete: 'username', maxlength: '40' });
+  const name = h('input', { placeholder: t('name'), autocomplete: 'username', maxlength: '40' });
   let picked = S.users[0]?.id || null;
-  const pw = h('input', { type: 'password', autocomplete: fresh || migrate ? 'new-password' : 'current-password', placeholder: migrate ? 'Bisheriges Passwort' : 'Passwort' });
-  const pw2 = h('input', { type: 'password', autocomplete: 'new-password', placeholder: 'Passwort wiederholen' });
+  const pw = h('input', { type: 'password', autocomplete: fresh || migrate ? 'new-password' : 'current-password', placeholder: migrate ? t('passwordCurrent') : t('password') });
+  const pw2 = h('input', { type: 'password', autocomplete: 'new-password', placeholder: t('passwordRepeat') });
   const err = h('div', { class: 'err' });
   const done = async () => { await refreshState(); await reload(); render(); };
   const go = async () => {
     err.textContent = '';
     try {
       if (fresh || migrate) {
-        if (pw.value !== pw2.value) throw new Error('Passwörter stimmen nicht überein');
-        await api('POST', migrate ? '/api/migrate' : '/api/setup', { name: name.value, password: pw.value });
+        if (pw.value !== pw2.value) throw new Error(t('passwordsMismatch'));
+        await api('POST', migrate ? '/api/migrate' : '/api/setup', { name: name.value, password: pw.value, lang: I18N.lang() });
       } else {
-        if (!picked) throw new Error('Bitte einen Namen wählen');
+        if (!picked) throw new Error(t('pickName'));
         await api('POST', '/api/login', { userId: picked, password: pw.value });
       }
       await done();
-    } catch (e) { err.textContent = e.message; }
+    } catch (e) { err.textContent = tx(e.message); }
   };
   const viaPasskey = async () => {
     err.textContent = '';
@@ -372,32 +402,32 @@ function authView() {
     catch (e) { err.textContent = passkeyError(e); }
   };
   const pickers = !fresh && !migrate && h('div', { class: 'stack' },
-    h('p', { class: 'muted' }, 'Wer meldet sich an?'),
+    h('p', { class: 'muted' }, t('whoSignsIn')),
     ...S.users.map((u) => h('button', {
       type: 'button', class: 'opt pick' + (u.id === picked ? ' on' : ''),
       onclick: (ev) => {
         picked = u.id;
-        pw.placeholder = `Passwort von ${u.name}`;
+        pw.placeholder = t('passwordOf', { name: u.name });
         ev.currentTarget.parentElement.querySelectorAll('.opt').forEach((b) => b.classList.remove('on'));
         ev.currentTarget.classList.add('on');
       },
     }, u.name)));
-  if (S.users[0]) pw.placeholder = `Passwort von ${S.users[0].name}`;
+  if (S.users[0]) pw.placeholder = t('passwordOf', { name: S.users[0].name });
   pw.addEventListener('keydown', (e) => e.key === 'Enter' && ((fresh || migrate) ? pw2.focus() : go()));
   pw2.addEventListener('keydown', (e) => e.key === 'Enter' && go());
   return h('div', { class: 'center stack' },
-    h('div', { class: 'theme-bar' }, themeToggle()),
-    h('h1', null, fresh ? 'LoveTracker einrichten' : migrate ? 'Konto übernehmen' : 'LoveTracker'),
-    h('div', { class: 'version' }, `Version ${S.version || APP_VERSION}`),
-    fresh && h('p', { class: 'muted' }, 'Erster Start: Name und Passwort festlegen (mindestens 8 Zeichen). Dieses Konto erhält das Recht Dom.'),
-    migrate && h('p', { class: 'muted' }, 'Das bisherige gemeinsame Passwort wird diesem Konto zugeordnet. Bitte einen Namen wählen.'),
+    prefBar(),
+    h('h1', null, fresh ? t('setupTitle') : migrate ? t('migrateTitle') : 'LoveTracker'),
+    h('div', { class: 'version' }, t('version', { version: S.version || APP_VERSION })),
+    fresh && h('p', { class: 'muted' }, t('setupHint')),
+    migrate && h('p', { class: 'muted' }, t('migrateHint')),
     !fresh && !migrate && S.passkeys && passkeySupported() && h('div', { class: 'stack' },
-      h('button', { class: 'btn', onclick: viaPasskey }, icon('key', 16), 'Mit Passkey anmelden'),
-      h('p', { class: 'muted' }, 'oder mit Namen und Passwort')),
+      h('button', { class: 'btn', onclick: viaPasskey }, icon('key', 16), t('passkeyLogin')),
+      h('p', { class: 'muted' }, t('orNamePassword'))),
     pickers,
     (fresh || migrate) && name,
     pw, (fresh || migrate) && pw2, err,
-    h('button', { class: S.passkeys && !fresh && !migrate ? 'btn sec' : 'btn', onclick: go }, fresh || migrate ? 'Speichern' : 'Anmelden'),
+    h('button', { class: S.passkeys && !fresh && !migrate ? 'btn sec' : 'btn', onclick: go }, fresh || migrate ? t('save') : t('signIn')),
     !S.setup && restoreSetupCard());
 }
 
@@ -409,7 +439,7 @@ async function waitUntilBack() {
       return;
     } catch { /* Server startet neu */ }
   }
-  throw new Error('Server antwortet nicht. Bitte LoveTracker neu starten und die Seite neu laden.');
+  throw new Error(t('serverSilent'));
 }
 
 async function uploadBackup(file, passphrase) {
@@ -425,12 +455,12 @@ async function uploadBackup(file, passphrase) {
   });
   let data = null;
   try { data = await r.json(); } catch { /* leer */ }
-  if (!r.ok) throw new Error(data?.error || `Fehler ${r.status}`);
+  if (!r.ok) throw new Error(tx(data?.error || t('errorStatus', { status: r.status })));
   return data;
 }
 
 function restoreSetupCard() {
-  const pass = h('input', { type: 'password', autocomplete: 'off', placeholder: 'Backup-Passphrase' });
+  const pass = h('input', { type: 'password', autocomplete: 'off', placeholder: t('backupPassphrase') });
   const err = h('div', { class: 'err' });
   const pick = () => {
     const inp = h('input', { type: 'file', accept: '.gpg,.tar.gz.gpg,application/octet-stream' });
@@ -438,32 +468,32 @@ function restoreSetupCard() {
       const file = inp.files[0];
       if (!file) return;
       err.textContent = '';
-      if (!confirm('Backup einspielen? Die leere Installation wird durch den Inhalt des Backups ersetzt.')) return;
+      if (!confirm(t('restoreConfirmEmpty'))) return;
       try {
         await uploadBackup(file, pass.value);
         await waitUntilBack();
         render();
-      } catch (e) { err.textContent = e.message; }
+      } catch (e) { err.textContent = tx(e.message); }
     });
     inp.click();
   };
   return h('div', { class: 'card stack restore-card' },
-    h('b', null, 'Backup einspielen'),
-    h('p', { class: 'muted' }, 'Für einen neuen Server: verschlüsseltes Backup wählen und die Passphrase eingeben. Danach mit den bisherigen Namen und Passwörtern anmelden.'),
+    h('b', null, t('restoreBackup')),
+    h('p', { class: 'muted' }, t('restoreSetupHint')),
     pass, err,
-    h('button', { class: 'btn sec', type: 'button', onclick: pick }, icon('upload', 16), 'Backup-Datei wählen'));
+    h('button', { class: 'btn sec', type: 'button', onclick: pick }, icon('upload', 16), t('pickBackup')));
 }
 
 function backupCard() {
-  const pass = h('input', { type: 'password', autocomplete: 'off', placeholder: 'Passphrase, falls nicht auf dem Server hinterlegt' });
-  const status = h('p', { class: 'muted' }, 'Status wird geladen…');
+  const pass = h('input', { type: 'password', autocomplete: 'off', placeholder: t('passphraseOptional') });
+  const status = h('p', { class: 'muted' }, t('statusLoading'));
   const err = h('div', { class: 'err' });
   api('GET', '/api/backup/status').then((st) => {
     const bits = [];
-    bits.push(st.passphraseConfigured ? 'Server-Passphrase ist hinterlegt.' : 'Keine Server-Passphrase hinterlegt – beim Laden eine Passphrase eingeben.');
-    if (!st.gpg || !st.tar) bits.push('Auf dem Server fehlen gpg oder tar.');
+    bits.push(st.passphraseConfigured ? t('passphraseOnServer') : t('passphraseMissing'));
+    if (!st.gpg || !st.tar) bits.push(t('toolsMissing'));
     status.textContent = bits.join(' ');
-  }).catch((e) => { status.textContent = e.message; });
+  }).catch((e) => { status.textContent = tx(e.message); });
 
   const download = async () => {
     err.textContent = '';
@@ -476,7 +506,7 @@ function backupCard() {
       if (!r.ok) {
         let data = null;
         try { data = await r.json(); } catch { /* leer */ }
-        throw new Error(data?.error || `Fehler ${r.status}`);
+        throw new Error(tx(data?.error || t('errorStatus', { status: r.status })));
       }
       const blob = await r.blob();
       const name = /filename="([^"]+)"/.exec(r.headers.get('Content-Disposition') || '')?.[1] || 'lovetracker-backup.tar.gz.gpg';
@@ -484,7 +514,7 @@ function backupCard() {
       document.body.append(a);
       a.click();
       a.remove();
-    } catch (e) { err.textContent = e.message; }
+    } catch (e) { err.textContent = tx(e.message); }
   };
 
   const restore = () => {
@@ -493,24 +523,24 @@ function backupCard() {
       const file = inp.files[0];
       if (!file) return;
       err.textContent = '';
-      if (!confirm('Backup einspielen? Alle aktuellen Daten werden durch das Backup ersetzt.')) return;
+      if (!confirm(t('restoreConfirmLive'))) return;
       try {
         await uploadBackup(file, pass.value);
         S.authed = false;
         S.user = null;
         await waitUntilBack();
         render();
-      } catch (e) { err.textContent = e.message; }
+      } catch (e) { err.textContent = tx(e.message); }
     });
     inp.click();
   };
 
   return h('div', { class: 'card stack' },
-    h('p', { class: 'muted' }, 'Vollständiges, verschlüsseltes Backup inklusive Nutzer, D/S, Bildern, Papierkorb und Importzuordnung. CSV und JSON sind nur Auszüge.'),
+    h('p', { class: 'muted' }, t('backupHint')),
     status, pass, err,
     h('div', { class: 'row' },
-      h('button', { class: 'btn', type: 'button', onclick: download }, icon('download', 16), 'Backup laden'),
-      h('button', { class: 'btn sec', type: 'button', onclick: restore }, icon('upload', 16), 'Backup einspielen')));
+      h('button', { class: 'btn', type: 'button', onclick: download }, icon('download', 16), t('downloadBackup')),
+      h('button', { class: 'btn sec', type: 'button', onclick: restore }, icon('upload', 16), t('restoreBackup'))));
 }
 
 // ---------- Kalender ----------
@@ -525,7 +555,7 @@ function yearCalView() {
   const today = iso(new Date());
   const perDay = new Map();
   for (const e of S.entries) perDay.set(e.date, (perDay.get(e.date) || 0) + 1);
-  const months = MONTHS.map((name, m) => {
+  const monthsGrid = months().map((name, m) => {
     const lead = (new Date(y, m, 1).getDay() + 6) % 7;
     const count = new Date(y, m + 1, 0).getDate();
     const prefix = `${y}-${pad(m + 1)}-`;
@@ -549,22 +579,22 @@ function yearCalView() {
         render();
       },
     },
-      h('div', { class: 'mini-h' }, h('b', null, name.slice(0, 3)), monthCount ? h('span', { class: 'muted' }, String(monthCount)) : null),
+      h('div', { class: 'mini-h' }, h('b', null, monthsShort()[m]), monthCount ? h('span', { class: 'muted' }, String(monthCount)) : null),
       h('div', { class: 'mgrid' }, cells));
   });
 
   return h('div', null,
     h('div', { class: 'cal-head' },
-      h('button', { onclick: () => { S.month = new Date(y - 1, 0, 1); render(); }, 'aria-label': 'Voriges Jahr' }, icon('chevronL', 18)),
+      h('button', { onclick: () => { S.month = new Date(y - 1, 0, 1); render(); }, 'aria-label': t('prevYear') }, icon('chevronL', 18)),
       h('button', {
         type: 'button', class: 'cal-title',
         onclick: () => { S.calZoom = 'month'; render(); },
-        title: 'Zur Monatsansicht',
+        title: t('toMonthView'),
       }, h('b', null, String(y)), h('div', { class: 'cal-hint' },
-        h('div', { class: 'cal-count' }, `${S.entries.filter((e) => e.date.startsWith(`${y}-`)).length} Einträge`),
-        h('div', null, 'Zur Monatsansicht'))),
-      h('button', { onclick: () => { S.month = new Date(y + 1, 0, 1); render(); }, 'aria-label': 'Nächstes Jahr' }, icon('chevronR', 18))),
-    h('div', { class: 'year-grid' }, months));
+        h('div', { class: 'cal-count' }, t('entriesCount', { n: S.entries.filter((e) => e.date.startsWith(`${y}-`)).length })),
+        h('div', null, t('toMonthView')))),
+      h('button', { onclick: () => { S.month = new Date(y + 1, 0, 1); render(); }, 'aria-label': t('nextYear') }, icon('chevronR', 18))),
+    h('div', { class: 'year-grid' }, monthsGrid));
 }
 
 function monthCalView() {
@@ -577,7 +607,7 @@ function monthCalView() {
   const monthPrefix = `${y}-${pad(m + 1)}-`;
   const monthEntries = S.entries.filter((e) => e.date.startsWith(monthPrefix)).length;
 
-  const cells = DOW.map((d) => h('div', { class: 'dow' }, d));
+  const cells = dow().map((d) => h('div', { class: 'dow' }, d));
   for (let i = 0; i < lead; i++) cells.push(h('div', { class: 'day empty' }));
   for (let d = 1; d <= count; d++) {
     const ds = `${monthPrefix}${pad(d)}`;
@@ -597,36 +627,36 @@ function monthCalView() {
 
   return h('div', { class: 'cal-month' },
     h('div', { class: 'cal-head' },
-      h('button', { onclick: nav(-1), 'aria-label': 'Voriger Monat' }, icon('chevronL', 18)),
+      h('button', { onclick: nav(-1), 'aria-label': t('prevMonth') }, icon('chevronL', 18)),
       h('button', {
         type: 'button', class: 'cal-title',
         onclick: () => { S.calZoom = 'year'; render(); },
-        title: 'Jahresübersicht',
-        'aria-label': 'Jahresübersicht öffnen',
-      }, h('b', null, `${MONTHS[m]} ${y}`), h('div', { class: 'cal-hint' },
-        h('div', { class: 'cal-count' }, `${monthEntries} ${monthEntries === 1 ? 'Eintrag' : 'Einträge'}`),
-        h('div', null, 'Zur Jahresübersicht'))),
-      h('button', { onclick: nav(1), 'aria-label': 'Nächster Monat' }, icon('chevronR', 18))),
+        title: t('yearOverview'),
+        'aria-label': t('openYearOverview'),
+      }, h('b', null, `${months()[m]} ${y}`), h('div', { class: 'cal-hint' },
+        h('div', { class: 'cal-count' }, monthEntries === 1 ? t('entryCount', { n: monthEntries }) : t('entriesCount', { n: monthEntries })),
+        h('div', null, t('toYearOverview')))),
+      h('button', { onclick: nav(1), 'aria-label': t('nextMonth') }, icon('chevronR', 18))),
     h('div', { class: 'grid' }, cells),
     h('div', { class: 'cal-daybar' },
-      h('h2', { class: 'plain' }, monthList ? `${MONTHS[m]} ${y}` : fmtDate(S.selected)),
+      h('h2', { class: 'plain' }, monthList ? `${months()[m]} ${y}` : fmtDate(S.selected)),
       h('button', {
         type: 'button',
         class: 'cal-swap' + (monthList ? ' on' : ''),
-        title: monthList ? 'Einträge des Tages' : 'Alle Einträge des Monats',
-        'aria-label': monthList ? 'Einträge des Tages' : 'Alle Einträge des Monats',
+        title: monthList ? t('dayEntries') : t('monthEntries'),
+        'aria-label': monthList ? t('dayEntries') : t('monthEntries'),
         'aria-pressed': monthList ? 'true' : 'false',
         onclick: () => { S.calScope = monthList ? 'day' : 'month'; render(); },
       }, icon('swap', 18))),
     h('div', { class: 'cal-entries' }, shown.length
       ? shown.map((e) => entryCard(e, monthList))
-      : h('p', { class: 'muted' }, monthList ? 'Kein Eintrag in diesem Monat' : 'Kein Eintrag an diesem Tag')));
+      : h('p', { class: 'muted' }, monthList ? t('noEntryMonth') : t('noEntryDay'))));
 }
 
 function entryMeta(e) {
   const parts = [];
   if (e.rating) parts.push(h('span', null, '★'.repeat(e.rating)));
-  if (e.came?.length) parts.push(h('span', null, e.came.map((id) => S.users.find((u) => u.id === id)?.name).filter(Boolean).join(', ') || 'Gekommen'));
+  if (e.came?.length) parts.push(h('span', null, e.came.map((id) => S.users.find((u) => u.id === id)?.name).filter(Boolean).join(', ') || t('came')));
   else if (e.climax === 'came') parts.push(icon('droplet', 14));
   if (e.climax === 'played') parts.push(icon('circles', 14));
   return parts.length ? h('span', { class: 'meta' }, ...parts) : null;
@@ -648,17 +678,17 @@ function listView() {
   let cur = '';
   for (const e of list.slice(0, 400)) {
     const key = e.date.slice(0, 7);
-    if (key !== cur) { cur = key; out.push(h('div', { class: 'month-h' }, `${MONTHS[+key.slice(5) - 1]} ${key.slice(0, 4)}`)); } // sentence case via CSS
+    if (key !== cur) { cur = key; out.push(h('div', { class: 'month-h' }, `${months()[+key.slice(5) - 1]} ${key.slice(0, 4)}`)); } // sentence case via CSS
     out.push(entryCard(e, true));
   }
-  const search = h('input', { type: 'search', placeholder: 'Suche', value: S.search });
+  const search = h('input', { type: 'search', placeholder: t('search'), value: S.search });
   search.addEventListener('change', () => { S.search = search.value; render(); });
   const sel = h('select', { onchange: (ev) => { S.filterTag = ev.target.value; render(); } },
-    h('option', { value: '' }, 'Alle Tags'),
-    S.tags.map((t) => h('option', { value: t.id, selected: String(t.id) === String(S.filterTag) }, tagLabel(t))));
-  return h('div', null, h('h1', null, 'Einträge'), h('div', { class: 'row filters' }, search, sel),
-    out.length ? out : h('p', { class: 'muted' }, 'Nichts gefunden'),
-    list.length > 400 && h('p', { class: 'muted' }, `… ${list.length - 400} ältere Einträge – Filter nutzen`));
+    h('option', { value: '' }, t('allTags')),
+    S.tags.map((tag) => h('option', { value: tag.id, selected: String(tag.id) === String(S.filterTag) }, tagLabel(tag))));
+  return h('div', null, h('h1', null, t('entries')), h('div', { class: 'row filters' }, search, sel),
+    out.length ? out : h('p', { class: 'muted' }, t('nothingFound')),
+    list.length > 400 && h('p', { class: 'muted' }, t('olderEntries', { n: list.length - 400 })));
 }
 
 // ---------- Editor ----------
@@ -669,7 +699,7 @@ function openEditor(entry, date) {
   dateIn.addEventListener('focus', () => {
     setTimeout(() => dateIn.scrollIntoView({ block: 'center', behavior: 'smooth' }), 50);
   });
-  const note = h('textarea', { placeholder: 'Notiz (optional)', value: entry ? entry.note : '', rows: '3' });
+  const note = h('textarea', { placeholder: t('noteOptional'), value: entry ? entry.note : '', rows: '3' });
   const chosen = new Set(entry ? entry.tags : []);
   let rating = entry?.rating || null;
   let climax = entry?.climax || '';
@@ -691,21 +721,21 @@ function openEditor(entry, date) {
       climax = climax === 'played' ? '' : 'played';
       if (climax === 'played') came.clear();
       drawClimax();
-    } }, icon('circles', 16), 'Nur gespielt'));
+    } }, icon('circles', 16), t('playedOnly')));
   drawClimax();
 
   const chips = h('div', { class: 'chips' });
   const drawChips = () => chips.replaceChildren(
     ...S.tags.map((t) => h('button', { type: 'button', class: 'chip' + (chosen.has(t.id) ? ' on' : ''), onclick: () => { chosen.has(t.id) ? chosen.delete(t.id) : chosen.add(t.id); drawChips(); } }, tagLabel(t))),
-    h('button', { type: 'button', class: 'chip plus', 'aria-label': 'Neuer Tag', onclick: addTag }, '+'));
+    h('button', { type: 'button', class: 'chip plus', 'aria-label': t('newTag'), onclick: addTag }, '+'));
   async function addTag() {
-    const name = prompt('Name des neuen Tags:');
+    const name = prompt(t('newTagName'));
     if (!name || !name.trim()) return;
-    const emoji = prompt('Emoji (optional):') || '';
+    const emoji = prompt(t('emojiOptional')) || '';
     try {
       const r = await api('POST', '/api/tags', { name, emoji, sort: 100 });
       await reload(); chosen.add(r.id); drawChips();
-    } catch (e) { toast(e.message); }
+    } catch (e) { toast(tx(e.message)); }
   }
   drawChips();
 
@@ -716,24 +746,24 @@ function openEditor(entry, date) {
       if (entry) await api('PUT', `/api/entries/${entry.id}`, body); else await api('POST', '/api/entries', body);
       S.selected = dateIn.value; S.month = firstOfMonth(parse(dateIn.value)); S.calZoom = 'month';
       await reload(); dlg.close(); render();
-    } catch (e) { err.textContent = e.message; }
+    } catch (e) { err.textContent = tx(e.message); }
   };
   const del = async () => {
-    if (!confirm('Eintrag in den Papierkorb legen?')) return;
+    if (!confirm(t('trashEntryConfirm'))) return;
     await api('DELETE', `/api/entries/${entry.id}`); await reload(); dlg.close(); render();
   };
-  const title = h('h1', { tabindex: '-1' }, entry ? 'Eintrag bearbeiten' : 'Neuer Eintrag');
+  const title = h('h1', { tabindex: '-1' }, entry ? t('editEntry') : t('newEntry'));
   const body = h('div', { class: 'dlg-body' },
     title,
-    h('label', null, 'Datum'), dateIn,
-    h('label', null, 'Bewertung'), rateBox,
-    h('label', null, 'Gekommen'), climaxBox,
-    h('label', null, 'Tags'), chips,
-    h('label', null, 'Notiz'), note, err);
+    h('label', null, t('date')), dateIn,
+    h('label', null, t('rating')), rateBox,
+    h('label', null, t('came')), climaxBox,
+    h('label', null, t('tags')), chips,
+    h('label', null, t('note')), note, err);
   const actions = h('div', { class: 'dialog-actions' },
-    entry && isDom() && h('button', { class: 'btn danger', onclick: del }, 'Löschen'),
-    h('button', { class: 'btn sec', onclick: () => dlg.close() }, 'Abbrechen'),
-    h('button', { class: 'btn', onclick: save }, 'Speichern'));
+    entry && isDom() && h('button', { class: 'btn danger', onclick: del }, t('delete')),
+    h('button', { class: 'btn sec', onclick: () => dlg.close() }, t('cancel')),
+    h('button', { class: 'btn', onclick: save }, t('save')));
   dlg.append(body, actions);
   dlg.addEventListener('close', () => { document.body.classList.remove('sheet-open'); dlg.remove(); });
   document.body.append(dlg);
@@ -745,7 +775,7 @@ function openEditor(entry, date) {
 
 // ---------- Statistik ----------
 const avgOf = (arr) => (arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : null);
-const fmt1 = (n) => (n == null ? '–' : n.toFixed(1).replace('.', ','));
+const fmt1 = (n) => (n == null ? '–' : I18N.lang() === 'en' ? n.toFixed(1) : n.toFixed(1).replace('.', ','));
 const uniqDates = (entries) => [...new Set(entries.map((e) => e.date))].sort();
 function gapsOf(dates) { const g = []; for (let i = 1; i < dates.length; i++) g.push(daysBetween(dates[i - 1], dates[i])); return g; }
 const statStat = (v, l, sub) => h('div', { class: 'stat' }, h('b', null, v), h('span', { class: 'muted' }, l), sub && h('div', { class: 'delta' }, sub));
@@ -759,16 +789,16 @@ function barRows(rows, extra) {
 function deltaText(cur, prev) {
   if (prev == null) return '';
   const d = cur - prev;
-  return `${d > 0 ? '▲' : d < 0 ? '▼' : '='} ${d > 0 ? '+' : ''}${d} ggü. Vorjahr (${prev})`;
+  return t('vsPrevYear', { arrow: d > 0 ? '▲' : d < 0 ? '▼' : '=', delta: `${d > 0 ? '+' : ''}${d}`, prev });
 }
 
 function statsView() {
   const dates = uniqDates(S.entries);
-  const seg = h('div', { class: 'seg' }, ...[['overview', 'Übersicht'], ['year', 'Jahr'], ['compare', 'Vergleich'], ['ds', 'D/S']].map(([k, l]) =>
+  const seg = h('div', { class: 'seg' }, ...[['overview', t('overview')], ['year', t('year')], ['compare', t('compare')], ['ds', t('navDs')]].map(([k, l]) =>
     h('button', { class: S.statTab === k ? 'on' : '', onclick: () => { S.statTab = k; render(); } }, l)));
-  if (S.statTab === 'ds') return h('div', null, h('h1', null, 'Statistik'), seg, dsStats());
-  if (!dates.length) return h('div', null, h('h1', null, 'Statistik'), seg, h('p', { class: 'muted' }, 'Noch keine Einträge'));
-  return h('div', null, h('h1', null, 'Statistik'), seg,
+  if (S.statTab === 'ds') return h('div', null, h('h1', null, t('stats')), seg, dsStats());
+  if (!dates.length) return h('div', null, h('h1', null, t('stats')), seg, h('p', { class: 'muted' }, t('noEntriesYet')));
+  return h('div', null, h('h1', null, t('stats')), seg,
     S.statTab === 'year' ? yearStats(dates) : S.statTab === 'compare' ? compareStats() : overviewStats(dates));
 }
 
@@ -778,24 +808,23 @@ function dsStats() {
   const inYear = S.violations.filter((v) => S.violYear === 'all' || v.date.startsWith(S.violYear));
   const open = inYear.filter((v) => v.status !== 'redeemed').length;
   const done = inYear.filter((v) => v.status === 'redeemed').length;
-  const months = MONTHS.map((name, i) => {
-    const prefix = `${S.violYear === 'all' ? '' : S.violYear + '-'}${S.violYear === 'all' ? '' : pad(i + 1)}`;
+  const monthRows = monthsShort().map((name, i) => {
     const n = S.violYear === 'all' ? 0 : inYear.filter((v) => v.date.startsWith(`${S.violYear}-${pad(i + 1)}`)).length;
-    return [name.slice(0, 3), n];
+    return [name, n];
   });
   return h('div', null,
     h('div', { class: 'chips ychips' },
-      h('button', { class: 'chip' + (S.violYear === 'all' ? ' on' : ''), onclick: () => { S.violYear = 'all'; render(); } }, 'Alle'),
+      h('button', { class: 'chip' + (S.violYear === 'all' ? ' on' : ''), onclick: () => { S.violYear = 'all'; render(); } }, t('all')),
       years.map((y) => h('button', { class: 'chip' + (S.violYear === y ? ' on' : ''), onclick: () => { S.violYear = y; render(); } }, y))),
     h('div', { class: 'stats' },
-      statStat(inYear.length, S.violYear === 'all' ? 'Verfehlungen gesamt' : `Verfehlungen ${S.violYear}`),
-      statStat(done, 'davon eingelöst'),
-      statStat(open, 'davon offen'),
-      statStat(inYear.length ? `${Math.round((done / inYear.length) * 100)} %` : '–', 'eingelöst')),
-    S.violYear !== 'all' && h('h2', null, `Monate ${S.violYear}`),
-    S.violYear !== 'all' && barRows(months),
-    !inYear.length && h('p', { class: 'muted' }, 'Keine Verfehlungen in diesem Zeitraum'),
-    h('h2', null, 'Gekommen'),
+      statStat(inYear.length, S.violYear === 'all' ? t('violationsTotal') : t('violationsYear', { year: S.violYear })),
+      statStat(done, t('redeemedOf')),
+      statStat(open, t('openOf')),
+      statStat(inYear.length ? `${Math.round((done / inYear.length) * 100)} %` : '–', t('redeemedShare'))),
+    S.violYear !== 'all' && h('h2', null, t('monthsYear', { year: S.violYear })),
+    S.violYear !== 'all' && barRows(monthRows),
+    !inYear.length && h('p', { class: 'muted' }, t('noViolationsPeriod')),
+    h('h2', null, t('came')),
     cameStats());
 }
 
@@ -806,11 +835,11 @@ function cameCount(userId, year) {
 function cameStats() {
   const year = S.violYear && S.violYear !== 'all' ? S.violYear : String(new Date().getFullYear());
   if (year < '2027') {
-    return h('p', { class: 'muted' }, 'Wer gekommen ist, wird erst ab 2027 gezählt. Für frühere Einträge fehlt diese Angabe.');
+    return h('p', { class: 'muted' }, t('cameFrom2027'));
   }
   const rows = S.users.map((u) => [u.name, cameCount(u.id, year)]);
   return h('div', null,
-    h('p', { class: 'muted' }, `Einträge ${year}, bei denen die Person als gekommen markiert ist.`),
+    h('p', { class: 'muted' }, t('cameHint', { year })),
     barRows(rows.length ? rows : [['–', 0]]));
 }
 
@@ -830,24 +859,24 @@ function overviewStats(dates) {
   for (let i = 11; i >= 0; i--) {
     const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
     const p = `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
-    months.push([`${MONTHS[d.getMonth()].slice(0, 3)} ${String(d.getFullYear()).slice(2)}`, dates.filter((x) => x.startsWith(p)).length]);
+    months.push([`${monthsShort()[d.getMonth()]} ${String(d.getFullYear()).slice(2)}`, dates.filter((x) => x.startsWith(p)).length]);
   }
   const wd = [0, 0, 0, 0, 0, 0, 0];
   for (const d of dates) wd[(parse(d).getDay() + 6) % 7]++;
   const perTag = S.tags.map((t) => [tagLabel(t), S.entries.filter((e) => e.tags.includes(t.id)).length]).filter((x) => x[1]).sort((a, b) => b[1] - a[1]);
-  const pauseLabel = fromY ? `längste Pause (seit ${fromY})` : 'längste Pause (Tage)';
+  const pauseLabel = fromY ? t('longestPauseSince', { year: fromY }) : t('longestPauseDays');
   return h('div', null,
     h('div', { class: 'stats' },
-      statStat(dates.length, 'Tage gesamt'), statStat(within(30), 'letzte 30 Tage'),
-      statStat(within(90), 'letzte 90 Tage'), statStat(within(365), 'letzte 12 Monate'),
-      statStat(Math.max(0, daysBetween(last, today)), 'Tage seit dem letzten Mal'), statStat(avg, 'Ø Abstand (Tage, 12 Mon.)'),
-      statStat(gaps.length ? Math.max(...gaps) : 0, pauseLabel), statStat(dates[0].slice(0, 4), 'Erster Eintrag'),
-      ratings.length && statStat(`${fmt1(avgOf(ratings))} ★`, `Ø Bewertung (${ratings.length}×)`),
-      cl.length && statStat(`${Math.round((cl.filter((e) => e.climax === 'came').length / cl.length) * 100)} %`, `„Gekommen“ (${cl.length}× erfasst)`),
-      S.users.map((u) => statStat(cameCount(u.id), `${u.name} gekommen`, 'seit 2027'))),
-    h('h2', null, 'Letzte 12 Monate'), barRows(months),
-    h('h2', null, 'Wochentage'), barRows(DOW.map((d, i) => [d, wd[i]])),
-    h('h2', null, 'Tags (gesamt)'), barRows(perTag));
+      statStat(dates.length, t('daysTotal')), statStat(within(30), t('last30')),
+      statStat(within(90), t('last90')), statStat(within(365), t('last12')),
+      statStat(Math.max(0, daysBetween(last, today)), t('daysSince')), statStat(avg, t('avgGap12')),
+      statStat(gaps.length ? Math.max(...gaps) : 0, pauseLabel), statStat(dates[0].slice(0, 4), t('firstEntry')),
+      ratings.length && statStat(`${fmt1(avgOf(ratings))} ★`, t('avgRating', { n: ratings.length })),
+      cl.length && statStat(`${Math.round((cl.filter((e) => e.climax === 'came').length / cl.length) * 100)} %`, t('cameShare', { n: cl.length })),
+      S.users.map((u) => statStat(cameCount(u.id), t('userCame', { name: u.name }), t('since2027')))),
+    h('h2', null, t('last12Months')), barRows(months),
+    h('h2', null, t('weekdays')), barRows(dow().map((d, i) => [d, wd[i]])),
+    h('h2', null, t('tagsTotal')), barRows(perTag));
 }
 
 function yearStats() {
@@ -870,22 +899,22 @@ function yearStats() {
 
   const yearChips = h('div', { class: 'chips ychips' }, years.map((yr) =>
     h('button', { class: 'chip' + (yr === y ? ' on' : ''), onclick: () => { S.year = yr; render(); } }, yr)));
-  const tagRows = S.tags.map((t) => [tagLabel(t), cur.filter((e) => e.tags.includes(t.id)).length, hasPrev ? `Vj ${prev.filter((e) => e.tags.includes(t.id)).length}` : null])
-    .filter((r) => r[1] || (r[2] && r[2] !== 'Vj 0')).sort((a, b) => b[1] - a[1]);
+  const tagRows = S.tags.map((tag) => [tagLabel(tag), cur.filter((e) => e.tags.includes(tag.id)).length, hasPrev ? t('prevShort', { n: prev.filter((e) => e.tags.includes(tag.id)).length }) : null])
+    .filter((r) => r[1] || (r[2] && r[2] !== t('prevShort', { n: 0 }))).sort((a, b) => b[1] - a[1]);
 
   return h('div', null, yearChips,
     h('div', { class: 'stats' },
-      statStat(dCur.length, `Tage ${y}`, hasPrev ? deltaText(dCur.length, dPrev.length) : ''),
-      statStat(fmt1(dCur.length / monthsElapsed), 'Ø pro Monat', hasPrev ? `Vorjahr ${fmt1(dPrev.length / 12)}` : ''),
-      statStat(gaps.length ? fmt1(avgOf(gaps)) : '–', 'Ø Abstand (Tage)', gapsOf(dPrev).length ? `Vorjahr ${fmt1(avgOf(gapsOf(dPrev)))}` : ''),
-      statStat(gaps.length ? Math.max(...gaps) : '–', 'längste Pause (Tage)', gapsOf(dPrev).length ? `Vorjahr ${Math.max(...gapsOf(dPrev))}` : ''),
-      statStat(best ? MONTHS[perMonth.indexOf(best)] : '–', 'stärkster Monat', best ? `${best} Tage` : ''),
-      statStat(cur.length, 'Einträge', cur.length !== dCur.length ? `an ${dCur.length} Tagen` : ''),
-      ratings.length && statStat(`${fmt1(avgOf(ratings))} ★`, `Ø Bewertung (${ratings.length}×)`, pRatings.length ? `Vorjahr ${fmt1(avgOf(pRatings))}` : ''),
-      cl.length && statStat(`${Math.round((cl.filter((e) => e.climax === 'came').length / cl.length) * 100)} %`, '„Gekommen“', `${cl.length}× erfasst`)),
-    h('h2', null, `Monate ${y}` + (hasPrev ? ` (rechts: ${py})` : '')),
-    barRows(MONTHS.map((m, i) => [m.slice(0, 3), perMonth[i], hasPrev ? perMonthPrev[i] : null]), perMonth),
-    h('h2', null, `Tags ${y}`), barRows(tagRows));
+      statStat(dCur.length, t('daysYear', { year: y }), hasPrev ? deltaText(dCur.length, dPrev.length) : ''),
+      statStat(fmt1(dCur.length / monthsElapsed), t('avgPerMonth'), hasPrev ? t('prevYearAvg', { value: fmt1(dPrev.length / 12) }) : ''),
+      statStat(gaps.length ? fmt1(avgOf(gaps)) : '–', t('avgGapDays'), gapsOf(dPrev).length ? t('prevYearAvg', { value: fmt1(avgOf(gapsOf(dPrev))) }) : ''),
+      statStat(gaps.length ? Math.max(...gaps) : '–', t('longestPauseDays'), gapsOf(dPrev).length ? t('prevYearAvg', { value: Math.max(...gapsOf(dPrev)) }) : ''),
+      statStat(best ? months()[perMonth.indexOf(best)] : '–', t('strongestMonth'), best ? t('daysCount', { n: best }) : ''),
+      statStat(cur.length, t('entries'), cur.length !== dCur.length ? t('onDays', { n: dCur.length }) : ''),
+      ratings.length && statStat(`${fmt1(avgOf(ratings))} ★`, t('avgRating', { n: ratings.length }), pRatings.length ? t('prevYearAvg', { value: fmt1(avgOf(pRatings)) }) : ''),
+      cl.length && statStat(`${Math.round((cl.filter((e) => e.climax === 'came').length / cl.length) * 100)} %`, t('cameQuoted'), t('recorded', { n: cl.length }))),
+    h('h2', null, hasPrev ? t('monthsYearPrev', { year: y, prev: py }) : t('monthsYear', { year: y })),
+    barRows(monthsShort().map((m, i) => [m, perMonth[i], hasPrev ? perMonthPrev[i] : null]), perMonth),
+    h('h2', null, t('tagsYear', { year: y })), barRows(tagRows));
 }
 
 function compareStats() {
@@ -903,40 +932,40 @@ function compareStats() {
       h('td', null, r.length ? fmt1(avgOf(r)) : '–'),
       usedTags.map((t) => h('td', { class: 'muted' }, es.filter((e) => e.tags.includes(t.id)).length || '·')));
   });
-  const head = h('tr', null, h('th', null, 'Jahr'), h('th', null, 'Tage'), h('th', null, 'Ø/Mon'), h('th', null, '★'),
-    usedTags.map((t) => h('th', { title: t.name }, t.emoji || t.name.slice(0, 3))));
+  const head = h('tr', null, h('th', null, t('yearCol')), h('th', null, t('daysCol')), h('th', null, t('avgMonthCol')), h('th', null, '★'),
+    usedTags.map((tag) => h('th', { title: tag.name }, tag.emoji || tag.name.slice(0, 3))));
   const maxDays = Math.max(...years.map((yr) => uniqDates(S.entries.filter((e) => e.date.startsWith(yr + '-'))).length));
   return h('div', null,
-    h('p', { class: 'muted' }, `${total} Tage seit ${uniqDates(S.entries)[0].slice(0, 4)}. Spalten rechts: Anzahl je Tag-Art.`),
+    h('p', { class: 'muted' }, t('compareHint', { total, year: uniqDates(S.entries)[0].slice(0, 4) })),
     barRows(years.slice().reverse().map((yr) => [yr, uniqDates(S.entries.filter((e) => e.date.startsWith(yr + '-'))).length]), [maxDays]),
-    h('h2', null, 'Jahresvergleich'),
+    h('h2', null, t('yearCompare')),
     h('div', { class: 'scroll' }, h('table', { class: 'cmp' }, head, rows)));
 }
 
 // ---------- Einstellungen ----------
 function settingsView() {
-  const tagRows = S.tags.map((t) => {
-    const emoji = h('input', { value: t.emoji, 'aria-label': 'Emoji', maxlength: '8' });
-    const name = h('input', { value: t.name, 'aria-label': 'Name' });
-    const sort = h('input', { type: 'number', value: t.sort, 'aria-label': 'Reihenfolge', inputmode: 'numeric' });
-    const used = S.entries.filter((e) => e.tags.includes(t.id)).length;
+  const tagRows = S.tags.map((tag) => {
+    const emoji = h('input', { value: tag.emoji, 'aria-label': t('emoji'), maxlength: '8' });
+    const name = h('input', { value: tag.name, 'aria-label': t('name') });
+    const sort = h('input', { type: 'number', value: tag.sort, 'aria-label': t('order'), inputmode: 'numeric' });
+    const used = S.entries.filter((e) => e.tags.includes(tag.id)).length;
     return h('div', { class: 'tag-row' },
       emoji, name, sort,
       h('div', { class: 'actions' },
-        h('button', { class: 'btn icon', title: 'Speichern', 'aria-label': 'Tag speichern', onclick: async () => { try { await api('PUT', `/api/tags/${t.id}`, { name: name.value, emoji: emoji.value, sort: sort.value }); await reload(); render(); } catch (e) { toast(e.message); } } }, icon('save', 16)),
-        isDom() && h('button', { class: 'btn icon danger', title: 'Löschen', 'aria-label': 'Tag löschen', onclick: async () => { if (confirm(`Tag „${t.name}“ löschen? Er wird von ${used} Einträgen entfernt.`)) { await api('DELETE', `/api/tags/${t.id}`); await reload(); render(); } } }, icon('trash', 16))));
+        h('button', { class: 'btn icon', title: t('save'), 'aria-label': t('saveTag'), onclick: async () => { try { await api('PUT', `/api/tags/${tag.id}`, { name: name.value, emoji: emoji.value, sort: sort.value }); await reload(); render(); } catch (e) { toast(tx(e.message)); } } }, icon('save', 16)),
+        isDom() && h('button', { class: 'btn icon danger', title: t('delete'), 'aria-label': t('deleteTag'), onclick: async () => { if (confirm(t('deleteTagConfirm', { name: tag.name, n: used }))) { await api('DELETE', `/api/tags/${tag.id}`); await reload(); render(); } } }, icon('trash', 16))));
   });
-  const nEmoji = h('input', { placeholder: 'Emoji', 'aria-label': 'Emoji', maxlength: '8' });
-  const nName = h('input', { placeholder: 'Neuer Tag', 'aria-label': 'Name' });
+  const nEmoji = h('input', { placeholder: t('emoji'), 'aria-label': t('emoji'), maxlength: '8' });
+  const nName = h('input', { placeholder: t('newTagPlaceholder'), 'aria-label': t('name') });
 
   const years = [...new Set(S.entries.map((e) => e.date.slice(0, 4)))].sort();
   const pauseY = pauseFromYear();
-  const pauseOpts = [['all', 'gesamte Historie'], ...years.map((y) => [y, `ab ${y}`])];
+  const pauseOpts = [['all', t('wholeHistory')], ...years.map((y) => [y, t('fromYear', { year: y })])];
   if (PAUSE_FROM_DEFAULT && !years.includes(PAUSE_FROM_DEFAULT)) {
-    pauseOpts.splice(1, 0, [PAUSE_FROM_DEFAULT, `ab ${PAUSE_FROM_DEFAULT}`]);
+    pauseOpts.splice(1, 0, [PAUSE_FROM_DEFAULT, t('fromYear', { year: PAUSE_FROM_DEFAULT })]);
   }
   const pauseSel = h('select', {
-    'aria-label': 'Längste Pause ab Jahr',
+    'aria-label': t('pauseFromAria'),
     onchange: () => {
       setPauseFromYear(pauseSel.value === 'all' ? null : pauseSel.value);
       render();
@@ -946,77 +975,80 @@ function settingsView() {
     selected: (v === 'all' && !pauseY) || v === pauseY,
   }, l)));
 
-  return h('div', null, h('h1', null, 'Mehr'),
-    h('p', { class: 'who' }, S.user ? `Angemeldet als ${S.user.name}` : ''),
-    h('h2', null, 'Nutzer'),
+  return h('div', null, h('h1', null, t('more')),
+    h('p', { class: 'who' }, S.user ? t('signedInAs', { name: S.user.name }) : ''),
+    h('h2', null, t('users')),
     usersCard(),
-    h('h2', null, 'Darstellung'),
+    h('h2', null, t('theme')),
     h('div', { class: 'card row' },
-      h('div', null, h('b', null, 'Hell / Dunkel'), h('div', { class: 'muted' }, 'Nur auf diesem Gerät gespeichert')),
+      h('div', null, h('b', null, t('language')), h('div', { class: 'muted' }, t('languageHint'))),
+      h('div', { class: 'fit' }, langToggle())),
+    h('div', { class: 'card row' },
+      h('div', null, h('b', null, t('lightDark')), h('div', { class: 'muted' }, t('themeHint'))),
       h('div', { class: 'fit' }, themeToggle())),
     h('div', { class: 'card row' },
-      h('div', null, h('b', null, 'Längste Pause ab'), h('div', { class: 'muted' }, 'Ältere Lücken in der Übersicht ignorieren')),
+      h('div', null, h('b', null, t('pauseFrom')), h('div', { class: 'muted' }, t('pauseFromHint'))),
       h('div', { class: 'fit' }, pauseSel)),
-    h('h2', null, 'Tags verwalten'),
+    h('h2', null, t('manageTags')),
     h('div', { class: 'card' },
       h('div', { class: 'tag-list' }, tagRows,
         h('div', { class: 'tag-row' },
           nEmoji, nName, h('span'),
           h('div', { class: 'actions' },
-            h('button', { class: 'btn icon', title: 'Hinzufügen', 'aria-label': 'Tag hinzufügen', onclick: async () => { if (!nName.value.trim()) return; await api('POST', '/api/tags', { name: nName.value, emoji: nEmoji.value, sort: 100 }); await reload(); render(); } }, icon('plus', 16)))))),
-    h('h2', null, 'Import'),
+            h('button', { class: 'btn icon', title: t('add'), 'aria-label': t('addTag'), onclick: async () => { if (!nName.value.trim()) return; await api('POST', '/api/tags', { name: nName.value, emoji: nEmoji.value, sort: 100 }); await reload(); render(); } }, icon('plus', 16)))))),
+    h('h2', null, t('import')),
     h('div', { class: 'card stack' },
-      h('p', { class: 'muted' }, 'CSV mit date, event, text. Rohdaten bleiben gespeichert – die Zuordnung lässt sich später neu anwenden.'),
+      h('p', { class: 'muted' }, t('importHint')),
       h('div', { class: 'row' },
-        h('button', { class: 'btn', onclick: pickFile }, icon('upload', 16), 'Datei wählen'),
-        h('button', { class: 'btn sec', onclick: () => openImport(null) }, 'Zuordnung'))),
-    h('h2', null, 'Export'),
+        h('button', { class: 'btn', onclick: pickFile }, icon('upload', 16), t('pickFile')),
+        h('button', { class: 'btn sec', onclick: () => openImport(null) }, t('mapping')))),
+    h('h2', null, t('export')),
     h('div', { class: 'card row' },
       h('a', { class: 'btn sec', href: '/api/export.csv' }, icon('download', 16), 'CSV'),
       h('a', { class: 'btn sec', href: '/api/export.json' }, icon('download', 16), 'JSON')),
-    isDom() && h('h2', null, 'Backup'),
+    isDom() && h('h2', null, t('backup')),
     isDom() && backupCard(),
-    h('h2', null, 'Sitzung'),
-    h('button', { class: 'btn sec block', onclick: async () => { await api('POST', '/api/logout', {}); S.authed = false; S.user = null; S.entries = []; S.rules = []; S.positions = []; S.violations = []; await refreshState(); render(); } }, icon('logout', 16), 'Abmelden'),
+    h('h2', null, t('session')),
+    h('button', { class: 'btn sec block', onclick: async () => { await api('POST', '/api/logout', {}); S.authed = false; S.user = null; S.entries = []; S.rules = []; S.positions = []; S.violations = []; await refreshState(); render(); } }, icon('logout', 16), t('signOut')),
     h('p', { class: 'version foot' }, `LoveTracker ${S.version || APP_VERSION}`));
 }
 
 function passkeyCard() {
   const list = h('div');
   const msg = h('div', { class: 'err' });
-  const name = h('input', { placeholder: 'Name, z. B. iPhone', maxlength: '60', value: 'iPhone' });
+  const name = h('input', { placeholder: t('passkeyNameExample'), maxlength: '60', value: 'iPhone' });
   const load = async () => {
     try {
       const items = await api('GET', '/api/passkeys');
       S.passkeys = items.length > 0;
       list.replaceChildren(...(items.length ? items.map((k) => h('div', { class: 'row pk' },
         h('div', null, h('b', null, k.name), h('div', { class: 'muted' }, k.created_at.slice(0, 10))),
-        h('button', { class: 'btn small danger fit', onclick: async () => { if (confirm(`Passkey „${k.name}“ entfernen?`)) { await api('DELETE', `/api/passkeys/${k.id}`); load(); } } }, 'Entfernen'))) : [h('p', { class: 'muted' }, 'Noch kein Passkey für dieses Konto')]));
+        h('button', { class: 'btn small danger fit', onclick: async () => { if (confirm(t('removePasskey', { name: k.name }))) { await api('DELETE', `/api/passkeys/${k.id}`); load(); } } }, t('remove')))) : [h('p', { class: 'muted' }, t('noPasskey'))]));
     } catch { /* ignorieren */ }
   };
   load();
   preparePasskey().catch(() => {});
   const add = async () => {
     msg.textContent = '';
-    if (!passkeySupported()) { msg.textContent = 'Passkeys werden hier nicht unterstützt (HTTPS nötig)'; return; }
+    if (!passkeySupported()) { msg.textContent = t('passkeyUnsupported'); return; }
     try { await passkeyRegister(name.value.trim() || 'Passkey'); await load(); preparePasskey().catch(() => {}); }
     catch (e) { msg.textContent = passkeyError(e); preparePasskey().catch(() => {}); }
   };
   return h('div', { class: 'card stack' },
-    h('p', { class: 'muted' }, `Passkey für ${S.user?.name || 'dieses Konto'}. Anmeldung per Face ID, Fingerabdruck oder Gerätecode. Nur über HTTPS, in der installierten App oder in Safari.`),
-    list, h('label', null, 'Name des Passkeys'), name, msg,
-    h('button', { class: 'btn', onclick: add }, icon('key', 16), 'Passkey hinzufügen'));
+    h('p', { class: 'muted' }, t('passkeyFor', { name: S.user?.name || t('thisAccount') })),
+    list, h('label', null, t('passkeyName')), name, msg,
+    h('button', { class: 'btn', onclick: add }, icon('key', 16), t('addPasskey')));
 }
 
 function passwordCard() {
-  const old = h('input', { type: 'password', placeholder: 'Altes Passwort', autocomplete: 'current-password' });
-  const nw = h('input', { type: 'password', placeholder: 'Neues Passwort (min. 8 Zeichen)', autocomplete: 'new-password' });
+  const old = h('input', { type: 'password', placeholder: t('oldPassword'), autocomplete: 'current-password' });
+  const nw = h('input', { type: 'password', placeholder: t('newPassword'), autocomplete: 'new-password' });
   const msg = h('div', { class: 'err' });
   return h('div', { class: 'card stack' }, old, nw, msg,
     h('button', { class: 'btn', onclick: async () => {
-      try { await api('POST', '/api/password', { old: old.value, password: nw.value }); old.value = nw.value = ''; msg.textContent = ''; toast('Passwort geändert.'); }
-      catch (e) { msg.textContent = e.message; }
-    } }, 'Ändern'));
+      try { await api('POST', '/api/password', { old: old.value, password: nw.value }); old.value = nw.value = ''; msg.textContent = ''; toast(t('passwordChanged')); }
+      catch (e) { msg.textContent = tx(e.message); }
+    } }, t('change')));
 }
 
 // ---------- Import ----------
@@ -1031,43 +1063,47 @@ function pickFile() {
 
 async function openImport(csv) {
   let pv;
-  try { pv = await api('POST', '/api/import/preview', csv ? { csv } : {}); } catch (e) { return toast(e.message); }
-  if (!pv.total) return toast('Es sind noch keine Importdaten vorhanden. Bitte zuerst eine Datei wählen.');
+  try { pv = await api('POST', '/api/import/preview', csv ? { csv } : {}); } catch (e) { return toast(tx(e.message)); }
+  if (!pv.total) return toast(t('noImportData'));
 
   const dlg = h('dialog', { class: 'sheet' });
   const rows = pv.groups.map((g) => {
     const m = g.mapping;
     const act = h('select', null,
-      h('option', { value: 'tag', selected: m.action === 'tag' }, 'Tag'),
-      h('option', { value: 'note', selected: m.action === 'note' }, 'Notiz'),
-      h('option', { value: 'ignore', selected: m.action === 'ignore' }, 'ignorieren'));
+      h('option', { value: 'tag', selected: m.action === 'tag' }, t('tag')),
+      h('option', { value: 'note', selected: m.action === 'note' }, t('note')),
+      h('option', { value: 'ignore', selected: m.action === 'ignore' }, t('ignore')));
     const emoji = h('input', { value: m.tag_emoji, placeholder: '😀' });
-    const name = h('input', { value: m.tag_name, placeholder: 'Tag-Name' });
+    const name = h('input', { value: m.tag_name, placeholder: t('tagName') });
     const sync = () => { emoji.disabled = name.disabled = act.value !== 'tag'; };
     act.addEventListener('change', sync); sync();
     const label = g.event === '' ? g.text : g.event;
     return { g, act, emoji, name, tr: h('tr', null,
-      h('td', null, h('b', null, label || '(leer)'), h('div', { class: 'muted' }, `${g.count}×`)), h('td', null, act), h('td', null, emoji), h('td', null, name)) };
+      h('td', null, h('b', null, label || t('emptyValue')), h('div', { class: 'muted' }, `${g.count}×`)), h('td', null, act), h('td', null, emoji), h('td', null, name)) };
   });
   const err = h('div', { class: 'err' });
   const apply = async () => {
-    if (!confirm('Importierte Einträge werden neu erzeugt (manuell angelegte bleiben erhalten). Fortfahren?')) return;
+    if (!confirm(t('importRebuildConfirm'))) return;
     try {
       const mapping = rows.map((r) => ({ event: r.g.event, text: r.g.text, action: r.act.value, tag_name: r.name.value.trim(), tag_emoji: r.emoji.value.trim(), sort: r.g.mapping.sort ?? 100 }));
       const res = await api('POST', '/api/import/apply', { csv, mapping });
-      await reload(); dlg.close(); render(); toast(`Fertig: ${res.entries} Einträge, ${res.tags} Tags.`);
-    } catch (e) { err.textContent = e.message; }
+      await reload(); dlg.close(); render(); toast(t('importDone', { entries: res.entries, tags: res.tags }));
+    } catch (e) { err.textContent = tx(e.message); }
   };
   dlg.append(
     h('div', { class: 'dlg-body' },
-      h('h1', null, 'Import-Zuordnung'),
-      h('p', { class: 'muted' }, `${pv.total} Zeilen${pv.from ? `, ${pv.from} bis ${pv.to}` : ''}${pv.skipped ? `, ${pv.skipped} ohne gültiges Datum übersprungen` : ''}. Einträge werden pro Datum zusammengefasst.`),
+      h('h1', null, t('importMapping')),
+      h('p', { class: 'muted' }, t('importSummary', {
+        total: pv.total,
+        range: pv.from ? t('importRange', { from: pv.from, to: pv.to }) : '',
+        skipped: pv.skipped ? t('importSkipped', { n: pv.skipped }) : '',
+      })),
       h('div', { class: 'scroll' },
-        h('table', null, h('tr', null, h('th', null, 'Wert'), h('th', null, 'wird zu'), h('th', null, 'Emoji'), h('th', null, 'Tag')), rows.map((r) => r.tr))),
+        h('table', null, h('tr', null, h('th', null, t('valueCol')), h('th', null, t('becomes')), h('th', null, t('emoji')), h('th', null, t('tag'))), rows.map((r) => r.tr))),
       err),
     h('div', { class: 'dialog-actions' },
-      h('button', { class: 'btn sec', onclick: () => dlg.close() }, 'Abbrechen'),
-      h('button', { class: 'btn', onclick: apply }, 'Importieren')));
+      h('button', { class: 'btn sec', onclick: () => dlg.close() }, t('cancel')),
+      h('button', { class: 'btn', onclick: apply }, t('importAction'))));
   dlg.addEventListener('close', () => { document.body.classList.remove('sheet-open'); dlg.remove(); });
   document.body.append(dlg);
   document.body.classList.add('sheet-open');
@@ -1077,20 +1113,20 @@ async function openImport(csv) {
 function changeLine(item) {
   const who = item.updated_by_name || item.created_by_name || '';
   const when = fmtStamp(item.updated_at || item.created_at);
-  const rev = item.revisions > 0 ? ` · ${item.revisions} ${item.revisions === 1 ? 'Revision' : 'Revisionen'}` : '';
-  const verb = item.revisions > 0 ? 'Geändert' : 'Angelegt';
+  const rev = item.revisions > 0 ? ` · ${item.revisions} ${item.revisions === 1 ? t('revisionOne') : t('revisionMany')}` : '';
+  const verb = item.revisions > 0 ? t('changed') : t('created');
   return `${verb} ${when}${who ? ' · ' + who : ''}${rev}`;
 }
 
 function revisionBlock(entity, id) {
-  const box = h('details', { class: 'rev' }, h('summary', null, 'Revisionen anzeigen'));
+  const box = h('details', { class: 'rev' }, h('summary', null, t('showRevisions')));
   box.addEventListener('toggle', async () => {
     if (!box.open || box.dataset.loaded) return;
     box.dataset.loaded = '1';
     try {
       const rows = await api('GET', `/api/revisions?entity=${entity}&id=${id}`);
       const sum = box.querySelector('summary');
-      sum.textContent = `Revisionen anzeigen · ${rows.length}`;
+      sum.textContent = t('showRevisionsCount', { n: rows.length });
       for (const r of rows) {
         const snap = r.snapshot || {};
         const text = snap.body || snap.reason || snap.note || snap.title || '';
@@ -1098,7 +1134,7 @@ function revisionBlock(entity, id) {
           h('b', null, `${fmtStamp(r.changed_at)}${r.changed_by ? ' · ' + r.changed_by : ''}`),
           h('div', null, text)));
       }
-    } catch (e) { box.append(h('div', { class: 'err' }, e.message)); }
+    } catch (e) { box.append(h('div', { class: 'err' }, tx(e.message))); }
   });
   return box;
 }
@@ -1111,10 +1147,10 @@ function dsView() {
 
 function dsHead(tab) {
   return [
-    h('h1', null, 'D/S'),
-    h('p', { class: 'who' }, S.user ? `Angemeldet als ${S.user.name}` : ''),
+    h('h1', null, t('navDs')),
+    h('p', { class: 'who' }, S.user ? t('signedInAs', { name: S.user.name }) : ''),
     h('div', { class: 'seg' },
-      ...[['regeln', 'Regeln'], ['positionen', 'Positionen'], ['verfehlungen', 'Verfehlungen']].map(([k, l]) =>
+      ...[['regeln', t('rules')], ['positionen', t('positions')], ['verfehlungen', t('violations')]].map(([k, l]) =>
         h('button', { class: S.dsTab === k ? 'on' : '', onclick: () => { S.dsTab = k; render(); } }, l))),
   ];
 }
@@ -1128,7 +1164,7 @@ function ruleItem(rule, forceOpen) {
     rule.body && h('div', { class: 'n' }, rule.body),
     h('div', { class: 'stamp' }, changeLine(rule)),
     h('div', { class: 'rule-actions' },
-      h('button', { class: 'btn sec small', type: 'button', onclick: () => openRule(rule) }, 'Details')));
+      h('button', { class: 'btn sec small', type: 'button', onclick: () => openRule(rule) }, t('details'))));
   let primed = false;
   box.addEventListener('toggle', () => {
     if (!primed || forceOpen) return;
@@ -1142,32 +1178,32 @@ function ruleItem(rule, forceOpen) {
 function rulesView() {
   const q = S.dsSearch.trim().toLowerCase();
   const list = S.rules.filter((r) => !q || `${r.title} ${r.body}`.toLowerCase().includes(q));
-  const search = h('input', { type: 'search', placeholder: 'Regeln suchen', value: S.dsSearch });
+  const search = h('input', { type: 'search', placeholder: t('searchRules'), value: S.dsSearch });
   search.addEventListener('change', () => { S.dsSearch = search.value; render(); });
   return h('div', null, ...dsHead('regeln'), search,
     h('div', { class: 'gap' }),
-    list.length ? list.map((r) => ruleItem(r, !!q)) : h('p', { class: 'muted' }, 'Noch keine Regeln'));
+    list.length ? list.map((r) => ruleItem(r, !!q)) : h('p', { class: 'muted' }, t('noRules')));
 }
 
 function openRule(rule) {
   const body = h('div', null,
-    h('button', { class: 'btn sec small', onclick: () => render() }, 'Zurück'),
-    h('p', { class: 'muted crumb' }, 'D/S · Regeln'),
+    h('button', { class: 'btn sec small', onclick: () => render() }, t('back')),
+    h('p', { class: 'muted crumb' }, t('dsRules')),
     h('h1', null, rule.title),
     h('div', { class: 'card' },
-      h('div', null, rule.body || 'Kein Text'),
-      h('div', { class: 'stamp' }, `Zuletzt ${changeLine(rule).replace(/^(Geändert|Angelegt) /, 'geändert ')}`),
+      h('div', null, rule.body || t('noText')),
+      h('div', { class: 'stamp' }, t('lastChange', { line: changeLine(rule) })),
       revisionBlock('rule', rule.id)),
     h('div', { class: 'row' },
-      h('button', { class: 'btn sec', onclick: () => openRuleEditor(rule) }, 'Bearbeiten'),
-      isDom() && h('button', { class: 'btn danger fit', onclick: () => trashItem('rule', rule.id, 'Regel in den Papierkorb legen?') }, 'Löschen')));
+      h('button', { class: 'btn sec', onclick: () => openRuleEditor(rule) }, t('edit')),
+      isDom() && h('button', { class: 'btn danger fit', onclick: () => trashItem('rule', rule.id, t('trashRuleConfirm')) }, t('delete'))));
   $app.replaceChildren(body, navBar());
 }
 
 function openRuleEditor(rule) {
   const dlg = h('dialog', { class: 'sheet' });
-  const title = h('input', { value: rule?.title || '', placeholder: 'Titel' });
-  const text = h('textarea', { rows: '5', placeholder: 'Regel' }, rule?.body || '');
+  const title = h('input', { value: rule?.title || '', placeholder: t('title') });
+  const text = h('textarea', { rows: '5', placeholder: t('rule') }, rule?.body || '');
   const err = h('div', { class: 'err' });
   const save = async () => {
     try {
@@ -1175,19 +1211,19 @@ function openRuleEditor(rule) {
       if (rule) await api('PUT', `/api/rules/${rule.id}`, payload);
       else await api('POST', '/api/rules', payload);
       await reload(); dlg.close(); S.tab = 'ds'; S.dsTab = 'regeln'; render();
-    } catch (e) { err.textContent = e.message; }
+    } catch (e) { err.textContent = tx(e.message); }
   };
   dlg.append(
     h('div', { class: 'dlg-body' },
-      h('h1', null, rule ? 'Regel bearbeiten' : 'Neue Regel'),
-      h('label', null, 'Titel'), title,
-      h('label', null, 'Regel'), text,
-      h('p', { class: 'muted' }, 'Beim Speichern bleibt die bisherige Fassung als Revision erhalten.'),
+      h('h1', null, rule ? t('editRule') : t('newRule')),
+      h('label', null, t('title')), title,
+      h('label', null, t('rule')), text,
+      h('p', { class: 'muted' }, t('revisionKept')),
       err),
     h('div', { class: 'dialog-actions' },
-      rule && isDom() && h('button', { class: 'btn danger', onclick: async () => { dlg.close(); await trashItem('rule', rule.id, 'Regel in den Papierkorb legen?'); } }, 'Löschen'),
-      h('button', { class: 'btn sec', onclick: () => dlg.close() }, 'Abbrechen'),
-      h('button', { class: 'btn', onclick: save }, 'Speichern')));
+      rule && isDom() && h('button', { class: 'btn danger', onclick: async () => { dlg.close(); await trashItem('rule', rule.id, t('trashRuleConfirm')); } }, t('delete')),
+      h('button', { class: 'btn sec', onclick: () => dlg.close() }, t('cancel')),
+      h('button', { class: 'btn', onclick: save }, t('save'))));
   dlg.addEventListener('close', () => { document.body.classList.remove('sheet-open'); dlg.remove(); });
   document.body.append(dlg);
   document.body.classList.add('sheet-open');
@@ -1197,9 +1233,9 @@ function openRuleEditor(rule) {
 function positionsView() {
   return h('div', null, ...dsHead('positionen'),
     S.positions.length ? h('div', { class: 'pos-grid' }, S.positions.map((p) => h('button', { class: 'pos', onclick: () => openPosition(p) },
-      h('div', { class: 'ph' }, p.images[0] ? h('img', { alt: '', src: `/api/images/${p.images[0].id}` }) : 'Noch kein Bild'),
-      h('div', { class: 'cap' }, h('b', null, p.title), h('span', { class: 'muted' }, `${p.image_count} ${p.image_count === 1 ? 'Bild' : 'Bilder'}`)))))
-      : h('p', { class: 'muted' }, 'Noch keine Positionen'));
+      h('div', { class: 'ph' }, p.images[0] ? h('img', { alt: '', src: `/api/images/${p.images[0].id}` }) : t('noImage')),
+      h('div', { class: 'cap' }, h('b', null, p.title), h('span', { class: 'muted' }, `${p.image_count} ${p.image_count === 1 ? t('imageOne') : t('imageMany')}`)))))
+      : h('p', { class: 'muted' }, t('noPositions')));
 }
 
 function openPosition(pos) {
@@ -1209,7 +1245,7 @@ function openPosition(pos) {
   const draw = () => {
     hero.replaceChildren(current
       ? h('img', { alt: pos.title, src: `/api/images/${current}`, onclick: () => openLightbox(pos, current) })
-      : h('div', { class: 'ph' }, 'Noch kein Bild'));
+      : h('div', { class: 'ph' }, t('noImage')));
     thumbs.replaceChildren(...pos.images.map((img) => h('button', {
       class: 'thumb' + (img.id === current ? ' on' : ''), type: 'button',
       onclick: () => { current = img.id; draw(); },
@@ -1217,17 +1253,17 @@ function openPosition(pos) {
   };
   draw();
   const body = h('div', null,
-    h('button', { class: 'btn sec small', onclick: () => render() }, 'Zurück'),
-    h('p', { class: 'muted crumb' }, 'D/S · Positionen'),
+    h('button', { class: 'btn sec small', onclick: () => render() }, t('back')),
+    h('p', { class: 'muted crumb' }, t('dsPositions')),
     h('h1', null, pos.title),
     hero, thumbs,
     h('div', { class: 'card gap-top' },
-      h('div', null, pos.body || 'Keine Beschreibung'),
+      h('div', null, pos.body || t('noDescription')),
       h('div', { class: 'stamp' }, changeLine(pos)),
       revisionBlock('position', pos.id)),
     h('div', { class: 'row' },
-      h('button', { class: 'btn sec', onclick: () => openPositionEditor(pos) }, 'Bearbeiten'),
-      isDom() && h('button', { class: 'btn danger fit', onclick: () => trashItem('position', pos.id, 'Position in den Papierkorb legen?') }, 'Löschen')));
+      h('button', { class: 'btn sec', onclick: () => openPositionEditor(pos) }, t('edit')),
+      isDom() && h('button', { class: 'btn danger fit', onclick: () => trashItem('position', pos.id, t('trashPositionConfirm')) }, t('delete'))));
   $app.replaceChildren(body, navBar());
 }
 
@@ -1235,7 +1271,7 @@ function openLightbox(pos, id) {
   const idx = Math.max(0, pos.images.findIndex((i) => i.id === id));
   const box = h('div', { class: 'lightbox', onclick: () => box.remove() },
     h('div', { class: 'frame' }, h('img', { alt: pos.title, src: `/api/images/${pos.images[idx].id}` })),
-    h('p', null, `${pos.title} · Bild ${idx + 1} von ${pos.images.length}`));
+    h('p', null, t('imageOf', { title: pos.title, n: idx + 1, total: pos.images.length })));
   document.body.append(box);
 }
 
@@ -1247,15 +1283,15 @@ function fileToImage(file) {
       const data = raw.slice(raw.indexOf(',') + 1);
       resolve({ mime: file.type || 'image/jpeg', data });
     };
-    reader.onerror = () => reject(new Error('Bild konnte nicht gelesen werden'));
+    reader.onerror = () => reject(new Error(t('imageUnreadable')));
     reader.readAsDataURL(file);
   });
 }
 
 function openPositionEditor(pos) {
   const dlg = h('dialog', { class: 'sheet' });
-  const title = h('input', { value: pos?.title || '', placeholder: 'Name' });
-  const text = h('textarea', { rows: '3', placeholder: 'Beschreibung' }, pos?.body || '');
+  const title = h('input', { value: pos?.title || '', placeholder: t('name') });
+  const text = h('textarea', { rows: '3', placeholder: t('description') }, pos?.body || '');
   const thumbs = h('div', { class: 'thumbs' });
   const err = h('div', { class: 'err' });
   const pending = [];
@@ -1277,26 +1313,26 @@ function openPositionEditor(pos) {
       const id = pos ? pos.id : saved.id;
       for (const img of pending) await api('POST', `/api/positions/${id}/images`, img);
       await reload(); dlg.close(); S.tab = 'ds'; S.dsTab = 'positionen'; render();
-    } catch (e) { err.textContent = e.message; }
+    } catch (e) { err.textContent = tx(e.message); }
   };
   dlg.append(
     h('div', { class: 'dlg-body' },
-      h('h1', null, pos ? 'Position bearbeiten' : 'Neue Position'),
-      h('label', null, 'Name'), title,
-      h('label', null, 'Beschreibung'), text,
-      h('label', null, 'Bilder'), thumbs,
-      h('button', { type: 'button', class: 'upload', onclick: () => pick.click() }, 'Bild aufnehmen oder aus der Galerie wählen'),
+      h('h1', null, pos ? t('editPosition') : t('newPosition')),
+      h('label', null, t('name')), title,
+      h('label', null, t('description')), text,
+      h('label', null, t('images')), thumbs,
+      h('button', { type: 'button', class: 'upload', onclick: () => pick.click() }, t('pickImage')),
       pick,
       pos && pos.images.length ? h('div', { class: 'stack gap-top-sm' }, pos.images.map((img) =>
         h('button', { class: 'btn sec small', onclick: async () => {
           try { await api('DELETE', `/api/images/${img.id}`); await reload(); pos = S.positions.find((p) => p.id === pos.id); draw(); }
-          catch (e) { err.textContent = e.message; }
-        } }, 'Bild entfernen'))) : null,
+          catch (e) { err.textContent = tx(e.message); }
+        } }, t('removeImage')))) : null,
       err),
     h('div', { class: 'dialog-actions' },
-      pos && isDom() && h('button', { class: 'btn danger', onclick: async () => { dlg.close(); await trashItem('position', pos.id, 'Position in den Papierkorb legen?'); } }, 'Löschen'),
-      h('button', { class: 'btn sec', onclick: () => dlg.close() }, 'Abbrechen'),
-      h('button', { class: 'btn', onclick: save }, 'Speichern')));
+      pos && isDom() && h('button', { class: 'btn danger', onclick: async () => { dlg.close(); await trashItem('position', pos.id, t('trashPositionConfirm')); } }, t('delete')),
+      h('button', { class: 'btn sec', onclick: () => dlg.close() }, t('cancel')),
+      h('button', { class: 'btn', onclick: save }, t('save'))));
   dlg.addEventListener('close', () => { document.body.classList.remove('sheet-open'); dlg.remove(); });
   document.body.append(dlg);
   document.body.classList.add('sheet-open');
@@ -1313,43 +1349,43 @@ function violationsView() {
   const done = matched.filter((v) => v.status === 'redeemed');
   const list = S.violFilter === 'done' ? done : S.violFilter === 'all' ? matched : open;
   const years = [...new Set(S.violations.map((v) => v.date.slice(0, 4)))].sort().reverse();
-  const search = h('input', { type: 'search', placeholder: 'Grund oder Strafe suchen', value: S.violSearch });
+  const search = h('input', { type: 'search', placeholder: t('searchViolation'), value: S.violSearch });
   search.addEventListener('change', () => { S.violSearch = search.value; render(); });
   const yearSel = h('select', { onchange: (ev) => { S.violYear = ev.target.value; render(); } },
-    h('option', { value: 'all', selected: !S.violYear || S.violYear === 'all' }, 'Alle Jahre'),
+    h('option', { value: 'all', selected: !S.violYear || S.violYear === 'all' }, t('allYears')),
     years.map((y) => h('option', { value: y, selected: S.violYear === y }, y)));
   const monthSel = h('select', { onchange: (ev) => { S.violMonth = ev.target.value; render(); } },
-    h('option', { value: '', selected: !S.violMonth }, 'Alle Monate'),
-    MONTHS.map((m, i) => h('option', { value: pad(i + 1), selected: S.violMonth === pad(i + 1) }, m)));
+    h('option', { value: '', selected: !S.violMonth }, t('allMonths')),
+    months().map((m, i) => h('option', { value: pad(i + 1), selected: S.violMonth === pad(i + 1) }, m)));
   return h('div', null, ...dsHead('verfehlungen'),
     search,
     h('div', { class: 'row filters gap-top-sm gap-bottom' }, yearSel, monthSel),
     h('div', { class: 'chips gap-bottom' },
-      h('button', { class: 'chip' + (S.violFilter === 'open' ? ' on' : ''), onclick: () => { S.violFilter = 'open'; render(); } }, `Offen · ${open.length}`),
-      h('button', { class: 'chip' + (S.violFilter === 'done' ? ' on' : ''), onclick: () => { S.violFilter = 'done'; render(); } }, 'Eingelöst'),
-      h('button', { class: 'chip' + (S.violFilter === 'all' ? ' on' : ''), onclick: () => { S.violFilter = 'all'; render(); } }, 'Alle')),
+      h('button', { class: 'chip' + (S.violFilter === 'open' ? ' on' : ''), onclick: () => { S.violFilter = 'open'; render(); } }, t('openCount', { n: open.length })),
+      h('button', { class: 'chip' + (S.violFilter === 'done' ? ' on' : ''), onclick: () => { S.violFilter = 'done'; render(); } }, t('redeemed')),
+      h('button', { class: 'chip' + (S.violFilter === 'all' ? ' on' : ''), onclick: () => { S.violFilter = 'all'; render(); } }, t('all'))),
     list.length ? list.map((v) => h('button', { class: 'entry', onclick: () => openViolationEditor(v) },
       h('div', { class: 'row baseline' },
-        h('div', { class: 'd tight' }, v.date.split('-').reverse().join('.')),
-        h('span', { class: 'badge fit ' + (v.status === 'redeemed' ? 'done' : 'open') }, v.status === 'redeemed' ? 'eingelöst' : 'offen')),
+        h('div', { class: 'd tight' }, fmtDay(v.date)),
+        h('span', { class: 'badge fit ' + (v.status === 'redeemed' ? 'done' : 'open') }, v.status === 'redeemed' ? t('redeemedLower') : t('openLower'))),
       h('div', { class: 'n' }, v.reason),
       h('div', { class: 'stamp' }, v.punishment
-        ? `Strafe: ${v.punishment} · ${v.status === 'redeemed' ? (v.redeemed_on ? 'eingelöst ' + v.redeemed_on.split('-').reverse().join('.') : 'eingelöst, ohne Datum') : 'noch nicht eingelöst'}`
-        : (v.status === 'redeemed' ? (v.redeemed_on ? `Eingelöst ${v.redeemed_on.split('-').reverse().join('.')}` : 'Eingelöst, ohne Datum') : 'Keine Strafe eingetragen')),
-      h('div', { class: 'stamp' }, changeLine(v)))) : h('p', { class: 'muted' }, 'Keine Verfehlungen'));
+        ? t('punishmentLine', { punishment: v.punishment, status: v.status === 'redeemed' ? (v.redeemed_on ? t('redeemedOn', { date: fmtDay(v.redeemed_on) }) : t('redeemedNoDate')) : t('notRedeemed') })
+        : (v.status === 'redeemed' ? (v.redeemed_on ? t('redeemedOnCap', { date: fmtDay(v.redeemed_on) }) : t('redeemedNoDateCap')) : t('noPunishment'))),
+      h('div', { class: 'stamp' }, changeLine(v)))) : h('p', { class: 'muted' }, t('noViolations')));
 }
 
 function openViolationEditor(item) {
   const dlg = h('dialog', { class: 'sheet' });
   const date = h('input', { type: 'date', value: item?.date || iso(new Date()) });
-  const reason = h('textarea', { rows: '3', placeholder: 'Grund' }, item?.reason || '');
-  const punishment = h('input', { value: item?.punishment || '', placeholder: 'optional' });
+  const reason = h('textarea', { rows: '3', placeholder: t('reason') }, item?.reason || '');
+  const punishment = h('input', { value: item?.punishment || '', placeholder: t('optional') });
   const redeemed = h('input', { type: 'date', value: item?.redeemed_on || '' });
   let status = item?.status === 'redeemed' ? 'redeemed' : 'open';
   const statusBox = h('div', { class: 'two' });
   const drawStatus = () => statusBox.replaceChildren(
-    h('button', { type: 'button', class: 'opt' + (status === 'open' ? ' on' : ''), onclick: () => { status = 'open'; redeemed.value = ''; drawStatus(); } }, 'Offen'),
-    h('button', { type: 'button', class: 'opt' + (status === 'redeemed' ? ' on' : ''), onclick: () => { status = 'redeemed'; drawStatus(); } }, 'Eingelöst'));
+    h('button', { type: 'button', class: 'opt' + (status === 'open' ? ' on' : ''), onclick: () => { status = 'open'; redeemed.value = ''; drawStatus(); } }, t('open')),
+    h('button', { type: 'button', class: 'opt' + (status === 'redeemed' ? ' on' : ''), onclick: () => { status = 'redeemed'; drawStatus(); } }, t('redeemed')));
   drawStatus();
   redeemed.addEventListener('input', () => { if (redeemed.value) { status = 'redeemed'; drawStatus(); } });
   redeemed.addEventListener('change', () => { if (redeemed.value) { status = 'redeemed'; drawStatus(); } });
@@ -1360,23 +1396,23 @@ function openViolationEditor(item) {
       if (item) await api('PUT', `/api/violations/${item.id}`, payload);
       else await api('POST', '/api/violations', payload);
       await reload(); dlg.close(); render();
-    } catch (e) { err.textContent = e.message; }
+    } catch (e) { err.textContent = tx(e.message); }
   };
   dlg.append(
     h('div', { class: 'dlg-body' },
-      h('h1', null, item ? 'Verfehlung bearbeiten' : 'Neue Verfehlung'),
-      h('label', null, 'Datum'), date,
-      h('label', null, 'Grund'), reason,
-      h('label', null, 'Strafe (optional)'), punishment,
-      h('label', null, 'Status'), statusBox,
-      h('label', null, 'Eingelöst am (optional)'), redeemed,
-      h('p', { class: 'muted' }, 'Ein Datum setzt den Status auf eingelöst. Eingelöst geht auch ohne Datum.'),
+      h('h1', null, item ? t('editViolation') : t('newViolation')),
+      h('label', null, t('date')), date,
+      h('label', null, t('reason')), reason,
+      h('label', null, t('punishmentOptional')), punishment,
+      h('label', null, t('status')), statusBox,
+      h('label', null, t('redeemedOnOptional')), redeemed,
+      h('p', { class: 'muted' }, t('redeemedHint')),
       item && revisionBlock('violation', item.id),
       err),
     h('div', { class: 'dialog-actions' },
-      item && isDom() && h('button', { class: 'btn danger', onclick: async () => { dlg.close(); await trashItem('violation', item.id, 'Verfehlung in den Papierkorb legen?'); } }, 'Löschen'),
-      h('button', { class: 'btn sec', onclick: () => dlg.close() }, 'Abbrechen'),
-      h('button', { class: 'btn', onclick: save }, 'Speichern')));
+      item && isDom() && h('button', { class: 'btn danger', onclick: async () => { dlg.close(); await trashItem('violation', item.id, t('trashViolationConfirm')); } }, t('delete')),
+      h('button', { class: 'btn sec', onclick: () => dlg.close() }, t('cancel')),
+      h('button', { class: 'btn', onclick: save }, t('save'))));
   dlg.addEventListener('close', () => { document.body.classList.remove('sheet-open'); dlg.remove(); });
   document.body.append(dlg);
   document.body.classList.add('sheet-open');
@@ -1399,31 +1435,31 @@ async function trashItem(kind, id, question) {
 }
 
 function trashView() {
-  const wrap = h('div', null, h('p', { class: 'muted crumb' }, 'D/S'), h('h1', null, 'Papierkorb'),
-    h('p', { class: 'muted' }, 'Gelöschte Einträge bleiben hier, bis sie wiederhergestellt oder einzeln endgültig gelöscht werden.'));
+  const wrap = h('div', null, h('p', { class: 'muted crumb' }, t('navDs')), h('h1', null, t('trash')),
+    h('p', { class: 'muted' }, t('trashHint')));
   const list = h('div');
-  wrap.append(list, h('button', { class: 'btn sec block', onclick: () => { S.trash = false; render(); } }, 'Zurück'));
+  wrap.append(list, h('button', { class: 'btn sec block', onclick: () => { S.trash = false; render(); } }, t('back')));
   api('GET', '/api/trash').then((items) => {
     list.replaceChildren(...(items.length ? items.map((it) => h('div', { class: 'card' },
       h('b', null, it.label),
-      h('div', { class: 'muted' }, `Gelöscht ${fmtStamp(it.deleted_at)}${it.deleted_by ? ' von ' + it.deleted_by : ''}${it.extra ? ' · ' + it.extra : ''}`),
+      h('div', { class: 'muted' }, t('deletedAt', { when: fmtStamp(it.deleted_at), who: it.deleted_by ? t('deletedBy', { name: it.deleted_by }) : '', extra: it.extra ? ' · ' + it.extra : '' })),
       h('div', { class: 'trash-actions' },
-        h('button', { class: 'btn small', onclick: async () => { await api('POST', '/api/trash/restore', { entity: it.entity, id: it.id }); await reload(); render(); } }, 'Wiederherstellen'),
+        h('button', { class: 'btn small', onclick: async () => { await api('POST', '/api/trash/restore', { entity: it.entity, id: it.id }); await reload(); render(); } }, t('restore')),
         h('button', { class: 'btn small danger', onclick: async () => {
-          if (!confirm('Eintrag endgültig löschen?')) return;
+          if (!confirm(t('purgeConfirm'))) return;
           await api('DELETE', '/api/trash', { entity: it.entity, id: it.id });
           render();
-        } }, 'Endgültig löschen')))) : [h('p', { class: 'muted' }, 'Papierkorb ist leer')]));
-  }).catch((e) => { list.replaceChildren(h('p', { class: 'err' }, e.message)); });
+        } }, t('purge'))))) : [h('p', { class: 'muted' }, t('trashEmpty'))]));
+  }).catch((e) => { list.replaceChildren(h('p', { class: 'err' }, tx(e.message))); });
   return wrap;
 }
 
 function accountFold() {
   return h('details', { class: 'account' },
-    h('summary', null, 'Passkey und Passwort'),
+    h('summary', null, t('passkeyAndPassword')),
     h('div', { class: 'account-body' },
-      h('h2', null, 'Passkeys'), passkeyCard(),
-      h('h2', null, 'Passwort ändern'), passwordCard()));
+      h('h2', null, t('passkeys')), passkeyCard(),
+      h('h2', null, t('changePassword')), passwordCard()));
 }
 
 function userCard(u, edit) {
@@ -1431,7 +1467,7 @@ function userCard(u, edit) {
   return h('div', { class: 'card user-card' + (own ? ' own' : '') },
     h('div', { class: 'user-head' },
       h('div', null, h('b', null, u.name), h('div', { class: 'role' }, u.role === 'dom' ? 'Dom' : 'Sub'),
-        own ? h('div', { class: 'muted' }, 'Du') : null),
+        own ? h('div', { class: 'muted' }, t('you')) : null),
       edit),
     own ? accountFold() : null);
 }
@@ -1446,12 +1482,12 @@ function usersCard() {
     try {
       const users = await api('GET', '/api/users');
       box.replaceChildren(
-        ...users.map((u) => userCard(u, h('button', { class: 'btn small fit', onclick: () => openUserEditor(u, load) }, 'Bearbeiten'))),
-        h('button', { class: 'btn block', onclick: () => openUserEditor(null, load) }, 'Nutzer hinzufügen'),
+        ...users.map((u) => userCard(u, h('button', { class: 'btn small fit', onclick: () => openUserEditor(u, load) }, t('edit')))),
+        h('button', { class: 'btn block', onclick: () => openUserEditor(null, load) }, t('addUser')),
         h('div', { class: 'card' },
-          h('div', null, h('b', null, 'Dom'), h('div', { class: 'muted' }, 'Bearbeiten, löschen, Papierkorb und Nutzerverwaltung.')),
-          h('div', { class: 'gap-top-sm' }, h('b', null, 'Sub'), h('div', { class: 'muted' }, 'Kalendereinträge, Regeln, Positionen und Verfehlungen anlegen und bearbeiten.'))));
-    } catch (e) { box.replaceChildren(h('p', { class: 'err' }, e.message)); }
+          h('div', null, h('b', null, 'Dom'), h('div', { class: 'muted' }, t('domHelp'))),
+          h('div', { class: 'gap-top-sm' }, h('b', null, 'Sub'), h('div', { class: 'muted' }, t('subHelp')))));
+    } catch (e) { box.replaceChildren(h('p', { class: 'err' }, tx(e.message))); }
   };
   load();
   return box;
@@ -1459,14 +1495,14 @@ function usersCard() {
 
 function openUserEditor(user, done) {
   const dlg = h('dialog', { class: 'sheet' });
-  const name = h('input', { value: user?.name || '', placeholder: 'Name' });
+  const name = h('input', { value: user?.name || '', placeholder: t('name') });
   let role = user?.role || 'sub';
   const roles = h('div', { class: 'two' });
   const draw = () => roles.replaceChildren(
     h('button', { type: 'button', class: 'opt' + (role === 'dom' ? ' on' : ''), onclick: () => { role = 'dom'; draw(); } }, 'Dom'),
     h('button', { type: 'button', class: 'opt' + (role === 'sub' ? ' on' : ''), onclick: () => { role = 'sub'; draw(); } }, 'Sub'));
   draw();
-  const pw = h('input', { type: 'password', placeholder: user ? 'Neues Passwort, leer lassen' : 'mindestens 8 Zeichen', autocomplete: 'new-password' });
+  const pw = h('input', { type: 'password', placeholder: user ? t('passwordLeaveEmpty') : t('passwordMin'), autocomplete: 'new-password' });
   const err = h('div', { class: 'err' });
   const save = async () => {
     try {
@@ -1475,17 +1511,17 @@ function openUserEditor(user, done) {
       dlg.close();
       await refreshState();
       done();
-    } catch (e) { err.textContent = e.message; }
+    } catch (e) { err.textContent = tx(e.message); }
   };
   dlg.append(
     h('div', { class: 'dlg-body' },
-      h('h1', null, user ? 'Nutzer bearbeiten' : 'Nutzer hinzufügen'),
-      h('label', null, 'Name'), name,
-      h('label', null, 'Recht'), roles,
-      h('label', null, 'Passwort'), pw, err),
+      h('h1', null, user ? t('editUser') : t('addUser')),
+      h('label', null, t('name')), name,
+      h('label', null, t('permission')), roles,
+      h('label', null, t('password')), pw, err),
     h('div', { class: 'dialog-actions' },
-      h('button', { class: 'btn sec', onclick: () => dlg.close() }, 'Abbrechen'),
-      h('button', { class: 'btn', onclick: save }, user ? 'Speichern' : 'Anlegen')));
+      h('button', { class: 'btn sec', onclick: () => dlg.close() }, t('cancel')),
+      h('button', { class: 'btn', onclick: save }, user ? t('save') : t('create'))));
   dlg.addEventListener('close', () => { document.body.classList.remove('sheet-open'); dlg.remove(); });
   document.body.append(dlg);
   document.body.classList.add('sheet-open');

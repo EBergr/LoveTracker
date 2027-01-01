@@ -1,109 +1,117 @@
-# LoveTracker installieren (`/opt/lovetracker`)
+# Install LoveTracker (`/opt/lovetracker`)
 
-Private PWA auf dem eigenen Server. Node ≥ 22.13, keine `npm install`-Abhängigkeiten, Prozessverwaltung mit PM2, Daten nur lokal in SQLite.
+Private PWA on your own server. Node ≥ 22.13, no `npm install` dependencies, optional PM2, data only in local SQLite.
 
-## Voraussetzungen
+German version: [INSTALL.de.md](INSTALL.de.md).
 
-- Linux-Server mit Shell-Zugang (root oder sudo)
-- LoveTracker braucht Node **≥ 22.13** (`node:sqlite`)
-- Das **System-Node** anderer Apps kann bei 18/20 bleiben – Node 22 wird **parallel** unter `/opt/node22` installiert
-- Optional: PM2, Reverse-Proxy mit HTTPS (Nginx/Caddy) für PWA und Passkeys
+## Requirements
 
-## 1. Node 22 parallel installieren (System-Node unberührt)
+- Linux server with shell access (root or sudo)
+- LoveTracker needs Node **≥ 22.13** (`node:sqlite`)
+- Other apps can keep system Node 18 or 20. Install Node 22 **alongside** it under `/opt/node22`
+- Optional: PM2, and a reverse proxy with HTTPS (Nginx/Caddy) for the PWA and passkeys
 
-Nicht `apt install nodejs` / Nodesource für das ganze System nutzen, wenn andere Apps Node 20 brauchen.
+## 1. Install Node 22 beside the system Node
+
+Do not use `apt install nodejs` or NodeSource for the whole system if other apps need Node 20.
 
 ```bash
-# Architektur prüfen (meist x64)
+# Check architecture (usually x64)
 uname -m
 
-# Node 22 LTS als eigenes Verzeichnis (Beispiel 22.14.0 – bei Bedarf neuere 22.x nehmen)
+# Node 22 LTS in its own directory (example 22.14.0 — use a newer 22.x if you want)
 NODE_VER=22.14.0
 cd /tmp
 curl -fsSLO "https://nodejs.org/dist/v${NODE_VER}/node-v${NODE_VER}-linux-x64.tar.xz"
 sudo mkdir -p /opt/node22
 sudo tar -xJf "node-v${NODE_VER}-linux-x64.tar.xz" -C /opt/node22 --strip-components=1
 
-# prüfen – System-node bleibt wie bisher
-/opt/node22/bin/node -v    # z. B. v22.14.0
-node -v                    # z. B. v20.x (unverändert)
+# check — system node stays as it was
+/opt/node22/bin/node -v    # e.g. v22.14.0
+node -v                    # e.g. v20.x (unchanged)
 ```
 
-Auf ARM (`aarch64`):
+On ARM (`aarch64`):
 
 ```bash
 curl -fsSLO "https://nodejs.org/dist/v${NODE_VER}/node-v${NODE_VER}-linux-arm64.tar.xz"
 sudo tar -xJf "node-v${NODE_VER}-linux-arm64.tar.xz" -C /opt/node22 --strip-components=1
 ```
 
-`ecosystem.config.cjs` nutzt standardmäßig den Interpreter `/opt/node22/bin/node`.
+`ecosystem.config.cjs` uses `/opt/node22/bin/node` by default.
 
-## 2. App nach `/opt/lovetracker` legen
+## 2. Clone the app to `/opt/lovetracker`
 
 ```bash
 sudo mkdir -p /opt/lovetracker
 sudo chown "$USER":"$USER" /opt/lovetracker
 
-# Variante A: aus diesem Repo
-git clone <dein-repo-url> /opt/lovetracker
+git clone https://github.com/EBergr/LoveTracker.git /opt/lovetracker
 cd /opt/lovetracker
-
-# Variante B: Dateien per scp/rsync hochladen, dann:
-# cd /opt/lovetracker
 ```
 
-Es braucht **kein** `npm install`. Kurztest mit dem parallelen Node:
+There is **no** `npm install`. Quick test with the side-by-side Node:
 
 ```bash
 cd /opt/lovetracker
 /opt/node22/bin/node --disable-warning=ExperimentalWarning server.js
-# sollte "LoveTracker läuft auf …" zeigen → Ctrl+C
+# should print that LoveTracker is running → Ctrl+C
 ```
 
-Nicht `npm start` mit System-Node 20 aufrufen – das scheitert an `node:sqlite`.
+Do not run `npm start` with system Node 20. That fails on `node:sqlite`.
 
-## 3. Datenverzeichnis
+Local try-out, if Node 22 is already the `node` on your PATH:
 
-Standard ist `./data` relativ zum Projekt (`DATA_DIR`). Für die Produktion fest setzen:
+```bash
+git clone https://github.com/EBergr/LoveTracker.git
+cd LoveTracker
+npm start
+```
+
+Then open `http://localhost:3007`.
+
+## 3. Data directory
+
+The default is `./data` next to the project (`DATA_DIR`). For production, set it explicitly:
 
 ```bash
 sudo mkdir -p /opt/lovetracker/data
 sudo chown "$USER":"$USER" /opt/lovetracker/data
 ```
 
-In `ecosystem.config.cjs` eintragen:
+In `ecosystem.config.cjs`:
 
 ```js
 env: {
   PORT: 3007,
-  HOST: '127.0.0.1',          // hinter Proxy nur lokal binden
+  HOST: '127.0.0.1',          // bind locally behind a proxy
   DATA_DIR: '/opt/lovetracker/data',
-  // ORIGIN: 'https://log.example.com',  // falls Proxy Host nicht korrekt durchreicht (Passkeys)
+  // ORIGIN: 'https://log.example.com',  // if the proxy does not pass Host correctly (passkeys)
 }
 ```
 
-`data/`, `*.db` und CSV-Dateien stehen in `.gitignore` – **nie** ins Repo committen.
+`data/`, `*.db`, and CSV files are gitignored. **Never commit them.**
 
-## 4. Mit PM2 starten
+## 4. Start with PM2
 
-PM2 darf mit dem vorhandenen System-Node (20) installiert sein. LoveTracker startet trotzdem mit `/opt/node22/bin/node`.
+PM2 may be installed with the existing system Node (20). LoveTracker still starts with `/opt/node22/bin/node`.
 
 ```bash
-# PM2 einmalig, falls noch nicht da (mit System-npm ok)
+# once, if PM2 is not installed yet (system npm is fine)
 npm install -g pm2
 
 cd /opt/lovetracker
 pm2 delete lovetracker 2>/dev/null || true
 pm2 start ecosystem.config.cjs
 pm2 save
-pm2 startup                # angezeigte Zeile ausführen, damit Autostart nach Reboot greift
+pm2 startup                # run the printed command so it starts after reboot
 pm2 status
 pm2 show lovetracker | grep -E 'interpreter|exec cwd|status'
 ```
 
-App lauscht dann auf Port **3007**. Unter `interpreter` sollte `/opt/node22/bin/node` stehen.
+The app then listens on port **3007**. `interpreter` should be `/opt/node22/bin/node`.
 
-Nützliche Befehle:
+Useful commands:
 
 ```bash
 pm2 logs lovetracker
@@ -111,9 +119,9 @@ pm2 restart lovetracker
 pm2 stop lovetracker
 ```
 
-## 5. HTTPS-Proxy (empfohlen)
+## 5. HTTPS proxy (recommended)
 
-PWA-Installation und Passkeys brauchen HTTPS (außer `localhost`). Beispiel Nginx:
+PWA install and passkeys need HTTPS, except on `localhost`. Nginx example:
 
 ```nginx
 server {
@@ -134,38 +142,39 @@ server {
 }
 ```
 
-Danach:
+Then:
 
-1. `https://log.example.com` öffnen  
-2. Beim ersten Aufruf **Passwort festlegen** (min. 8 Zeichen)  
-3. Optional unter **Mehr → Passkeys** einen Passkey anlegen  
+1. Open `https://log.example.com`
+2. On first visit, choose a name and password (at least 8 characters). That account is Dom
+3. Optionally add a passkey under **More → Passkeys**
+4. Switch language with **DE / EN** on the sign-in screen or under **More → Language**
 
-Wenn Passkeys scheitern, `ORIGIN` in `ecosystem.config.cjs` auf die öffentliche URL setzen und `pm2 restart lovetracker`.
+If passkeys fail, set `ORIGIN` in `ecosystem.config.cjs` to the public URL and run `pm2 restart lovetracker`.
 
-## 6. CSV-Import (Pill-Log o. ä.)
+## 6. CSV import
 
-Daten werden **nicht** mitgeliefert. Import erst nach Login:
+No data is shipped with the app. Import after sign-in:
 
-1. **Mehr → Import → Datei wählen**
-2. CSV mit Spalten `date,event,text` (Datum `TT.MM.JJ` oder `TT.MM.JJJJ`)
-3. Zuordnung prüfen (Tag / Notiz / ignorieren), dann **Importieren**
+1. **More → Import → Choose file**
+2. CSV with columns `date,event,text` (date `DD.MM.YY` or `DD.MM.YYYY`)
+3. Check the mapping (tag / note / ignore), then **Import**
 
-Typische Standardzuordnung:
+Typical default mapping:
 
-| Wert | wird zu |
-|------|---------|
+| Value | Becomes |
+| --- | --- |
 | Event `Intim` | Tag Sex |
-| Text `2\|🪢\|BDSM` | Tag mit Emoji + Name |
-| Event `Eigene Notiz` | Notiz |
-| z. B. `Vergessener Tag` | ignorieren |
+| Text `2\|🪢\|BDSM` | Tag with emoji + name |
+| Event `Eigene Notiz` | Note |
+| e.g. `Vergessener Tag` | ignored |
 
-Rohdaten bleiben in der DB; unter **Zuordnung** jederzeit neu anwenden. Manuell angelegte Einträge bleiben unberührt.
+Raw rows stay in the database. Under **Mapping** you can apply the mapping again later. Manually created entries stay untouched.
 
 ## 7. Backup
 
-Vollständige Anleitung: [docs/BACKUP-R2.md](docs/BACKUP-R2.md). Umzug auf einen neuen Server: [docs/SERVER-UMZUG.md](docs/SERVER-UMZUG.md).
+Full guide: [docs/BACKUP-R2.md](docs/BACKUP-R2.md). Moving to a new server: [docs/SERVER-UMZUG.md](docs/SERVER-UMZUG.md). Those two guides are in German.
 
-Kurz auf dem Server:
+Short version on the server:
 
 ```bash
 sudo apt install -y sqlite3 gnupg tar
@@ -177,15 +186,15 @@ chmod +x backup.sh scripts/backup-daily.sh scripts/backup-restore.sh
 ./backup.sh
 ```
 
-In der App kann ein Dom unter **Mehr → Backup** dasselbe Archiv laden und später wieder einspielen. CSV und JSON unter Export sind keine vollständigen Backups.
+In the app, a Dom can download the same archive under **More → Backup** and restore it later. CSV and JSON exports are not full backups.
 
-Wiederherstellen aus R2:
+Restore from R2:
 
 ```bash
 ./scripts/backup-restore.sh --from-r2 lovetracker_YYYYMMDD_HHMMSS.tar.gz.gpg
 ```
 
-## 8. Update der App
+## 8. Update the app
 
 ```bash
 cd /opt/lovetracker
@@ -194,20 +203,20 @@ git pull origin main
 pm2 restart lovetracker
 ```
 
-`DATA_DIR` bleibt unverändert – bestehende Einträge bleiben erhalten. Danach die App neu laden, damit nicht noch die vorherige Oberfläche aus dem Cache erscheint.
+`DATA_DIR` stays the same, so existing entries remain. Reload the app afterwards so the previous interface is not still served from cache.
 
-War bisher nur ein gemeinsames Passwort gesetzt, erscheint **Konto übernehmen**. Dort das bisherige Passwort verwenden und einen Namen wählen. Dieses Konto wird Dom.
+If only a shared password was set before, **Claim account** appears. Use the old password and choose a name. That account becomes Dom.
 
-## Kurz-Checkliste
+## Checklist
 
-- [ ] Node 22 unter `/opt/node22` (`/opt/node22/bin/node -v` ≥ 22.13)  
-- [ ] System-`node -v` unverändert (andere Apps)  
-- [ ] Dateien unter `/opt/lovetracker`  
-- [ ] `DATA_DIR=/opt/lovetracker/data`  
-- [ ] PM2 zeigt Interpreter `/opt/node22/bin/node`  
-- [ ] HTTPS-Proxy auf Port 3007  
-- [ ] Erstes Dom-Konto angelegt, optional Passkey  
-- [ ] CSV importiert (falls vorhanden)  
-- [ ] Backup-Pfad notiert  
-- [ ] GPG-Passphrase im Passwort-Manager  
-- [ ] R2-Bucket und Cron, falls Offsite-Backup gewünscht  
+- [ ] Node 22 under `/opt/node22` (`/opt/node22/bin/node -v` ≥ 22.13)
+- [ ] System `node -v` unchanged (other apps)
+- [ ] Files under `/opt/lovetracker`
+- [ ] `DATA_DIR=/opt/lovetracker/data`
+- [ ] PM2 shows interpreter `/opt/node22/bin/node`
+- [ ] HTTPS proxy to port 3007
+- [ ] First Dom account created, passkey optional
+- [ ] CSV imported, if you have one
+- [ ] Backup path noted
+- [ ] GPG passphrase in a password manager
+- [ ] R2 bucket and cron, if you want an offsite backup

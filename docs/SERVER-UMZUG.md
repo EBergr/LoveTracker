@@ -35,7 +35,7 @@ PM2 darf mit dem System-Node installiert sein.
 ```bash
 sudo mkdir -p /opt/lovetracker
 sudo chown "$USER":"$USER" /opt/lovetracker
-git clone <dein-repo-url> /opt/lovetracker
+git clone https://github.com/EBergr/LoveTracker.git /opt/lovetracker
 cd /opt/lovetracker
 mkdir -p data backups
 ```

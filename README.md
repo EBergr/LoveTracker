@@ -1,93 +1,134 @@
 # LoveTracker
 
-Privates, selbst gehostetes Logbuch für zwei als PWA. Ein Passwort, ein Account, keine externen Abhängigkeiten. Hell- und Dunkelmodus.
+Private, self-hosted log for two people, installable as a PWA. No external services and no `npm install`. Light and dark mode. The interface can switch between English and German.
 
-- Kalender, Liste mit Suche/Tag-Filter
-- **D/S**: Regeln, Positionen mit Bildern und Verfehlungen, jeweils mit Zeitstempel und aufklappbaren Revisionen. Regeln sind in der Liste eingeklappt und lassen sich einzeln öffnen
-- Papierkorb für gelöschte Kalender- und D/S-Einträge. Wiederherstellen oder endgültig löschen nur mit dem Recht Dom
-- Nutzer mit eigenem Passwort. Anmeldung nur mit dem Namen. Rechte **Dom** und **Sub**
-- Pro Kalendereintrag lässt sich ankreuzen, wer gekommen ist
-- Statistik zu Verfehlungen: Anzahl im Jahr, davon eingelöst und offen
-- Pro Eintrag: Bewertung (1–5), Höhepunkt (Gekommen / Nur gespielt), Tags (mit „+“ direkt neu anlegbar) und Notiz
-- Statistik: Übersicht, **Jahresansicht** mit Vorjahresvergleich (Tage, Ø/Monat, Abstände, Pausen, Monate, Tags) und **Jahresvergleich** über alle Jahre
-- **Passkey-Login** (Fingerabdruck/Gesicht/PIN) zusätzlich zum Passwort
-- CSV-Import mit **anpassbarer Zuordnung** (Wert → Tag / Notiz / ignorieren), jederzeit neu anwendbar
-- Export als CSV/JSON
-- Vollbackup: verschlüsseltes Archiv laden und wieder einspielen, täglich nach Cloudflare R2
-- Installierbar als App (PWA), Daten liegen nur in einer lokalen SQLite-Datei
+LoveTracker is for adults. The screenshots below are real captures of the running app, filled with sample data. They are not anyone’s private log.
 
-## Voraussetzungen
+German documentation: [README.de.md](README.de.md).
 
-Node.js **>= 22.13** (nutzt das eingebaute `node:sqlite`, daher kein `npm install` nötig) und optional PM2.  
-Auf Servern mit älterem System-Node: Node 22 **parallel** unter `/opt/node22` installieren (siehe `INSTALL.md`) – andere Apps bleiben auf Node 20.
+## Screenshots
 
-## Start
+| Calendar | Year | List |
+| --- | --- | --- |
+| ![Calendar](docs/screenshots/02-calendar.png) | ![Year overview](docs/screenshots/03-year.png) | ![Entry list](docs/screenshots/04-list.png) |
 
-Schritt-für-Schritt-Installation unter `/opt/lovetracker`: siehe **[INSTALL.md](INSTALL.md)**.  
-Backup, R2 und Serverumzug: **[docs/BACKUP-R2.md](docs/BACKUP-R2.md)** und **[docs/SERVER-UMZUG.md](docs/SERVER-UMZUG.md)**.
+| Entry | Stats | Year stats |
+| --- | --- | --- |
+| ![Edit entry](docs/screenshots/05-entry.png) | ![Stats overview](docs/screenshots/06-stats.png) | ![Year stats](docs/screenshots/07-stats-year.png) |
 
-Kurz:
+| Rules | Positions | Violations |
+| --- | --- | --- |
+| ![Rules](docs/screenshots/08-rules.png) | ![Positions](docs/screenshots/09-positions.png) | ![Violations](docs/screenshots/10-violations.png) |
+
+| Sign in | Language |
+| --- | --- |
+| ![Sign in](docs/screenshots/01-login.png) | ![Language setting](docs/screenshots/11-settings.png) |
+
+## What it does
+
+- Calendar and a searchable list with tag filters
+- **D/S**: rules, positions with images, and violations, each with a timestamp and revisions. Rules stay collapsed in the list until opened
+- Trash for deleted calendar and D/S items. Only a **Dom** can restore or permanently delete
+- Separate users, each with a password. Sign-in is by name. Roles: **Dom** and **Sub**
+- Each calendar entry can record who came
+- Stats for violations: count for the year, redeemed, and still open
+- Per entry: rating (1–5), climax (came / played only), tags, and a note
+- Stats overview, year view with previous-year comparison, and a comparison across all years
+- Passkey sign-in (fingerprint, face, or device PIN) in addition to the password
+- CSV import with an editable mapping (value → tag / note / ignore)
+- CSV and JSON export
+- Full backup: encrypted archive, restore from the app, optional daily upload to Cloudflare R2
+- Data stays in a local SQLite file
+
+## Requirements
+
+Node.js **>= 22.13** (uses built-in `node:sqlite`, so there is nothing to install with npm). PM2 is optional.
+
+On a server whose system Node is older, install Node 22 **alongside** it under `/opt/node22` (see [INSTALL.md](INSTALL.md)). Other apps can stay on Node 20.
+
+## Install from Git
+
+Step-by-step server install: **[INSTALL.md](INSTALL.md)**.  
+Backup, R2, and moving servers: **[docs/BACKUP-R2.md](docs/BACKUP-R2.md)** and **[docs/SERVER-UMZUG.md](docs/SERVER-UMZUG.md)** (German).
+
+Quick start on a machine that already has Node 22:
 
 ```bash
-git clone <dein-repo> /opt/lovetracker && cd /opt/lovetracker
-pm2 start ecosystem.config.cjs   # Port 3007, Daten in /opt/lovetracker/data
+git clone https://github.com/EBergr/LoveTracker.git
+cd LoveTracker
+npm start
+```
+
+The app listens on port 3007. Open `http://localhost:3007`. On first launch, choose a name and password. That first account is Dom. Dom adds the second person under *More → Users*.
+
+With PM2, after cloning to `/opt/lovetracker`:
+
+```bash
+git clone https://github.com/EBergr/LoveTracker.git /opt/lovetracker
+cd /opt/lovetracker
+pm2 start ecosystem.config.cjs   # port 3007, data in /opt/lovetracker/data
 pm2 save
 ```
 
-Ohne PM2: `npm start`. Beim ersten Aufruf über HTTPS (oder `http://localhost:3007`) werden Name und Passwort festgelegt. Dieses erste Konto ist Dom. Weitere Nutzer legt Dom unter *Mehr → Nutzer* an.
+Update later:
 
-War die App schon mit einem gemeinsamen Passwort eingerichtet, erscheint beim nächsten Start *Konto übernehmen*: Name und das bisherige Passwort. Das Konto wird Dom, bestehende Passkeys bleiben daran gebunden.
+```bash
+cd /opt/lovetracker
+git pull origin main
+pm2 restart lovetracker
+```
 
-**Dom** darf löschen. Gelöschte Einträge liegen im Papierkorb, bis Dom sie wiederherstellt oder einzeln endgültig löscht. Den Papierkorb öffnet Dom, indem das Plus länger gedrückt wird. **Sub** darf Kalendereinträge, Regeln, Positionen und Verfehlungen anlegen und bearbeiten, aber nicht löschen und den Papierkorb nicht sehen.
+If the app was previously set up with one shared password, the next start shows *Claim account*: enter a name and the old password. That account becomes Dom, and existing passkeys stay attached to it.
 
-Bei einer Verfehlung setzt ein Datum unter *Eingelöst am* den Status automatisch auf eingelöst. Eingelöst geht auch ohne Datum.
+**Dom** can delete. Deleted items stay in the trash until Dom restores them or permanently deletes them one by one. Dom opens the trash by pressing and holding the plus button. **Sub** can create and edit calendar entries, rules, positions, and violations, but cannot delete and cannot see the trash.
 
-Konfiguration über Umgebungsvariablen (siehe `ecosystem.config.cjs`):
+On a violation, a date under *Redeemed on* sets the status to redeemed. Redeemed also works without a date.
 
-| Variable   | Standard   | Bedeutung                                  |
-|------------|------------|--------------------------------------------|
-| `PORT`     | `3007`     | Port                                       |
-| `HOST`     | `0.0.0.0`  | Bind-Adresse (`127.0.0.1` hinter Proxy)    |
-| `DATA_DIR` | `./data`   | Ablage der SQLite-Datenbank                |
-| `ORIGIN`   | automatisch | Öffentliche URL, z. B. `https://log.example.com` (für Passkeys, falls der Proxy den Host nicht durchreicht) |
-| `RP_ID`    | Hostname von `ORIGIN` | Passkey-Domain, normalerweise nicht nötig |
+Language: use **DE / EN** on the sign-in screen, or *More → Language*. The choice stays on that device. If the browser language is not German, a new visit starts in English.
+
+Environment variables (see `ecosystem.config.cjs`):
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `PORT` | `3007` | Port |
+| `HOST` | `0.0.0.0` | Bind address (`127.0.0.1` behind a proxy) |
+| `DATA_DIR` | `./data` | SQLite database directory |
+| `ORIGIN` | automatic | Public URL, e.g. `https://log.example.com` (for passkeys, if the proxy does not pass the host through) |
+| `RP_ID` | hostname of `ORIGIN` | Passkey domain, usually unnecessary |
 
 ## HTTPS / PWA
 
-Installieren als App und Service Worker funktionieren nur über **HTTPS** (außer `localhost`).
-Am einfachsten über einen Reverse Proxy oder Tunnel (Nginx, Caddy, Cloudflare Tunnel) vor Port 3007.
-Der Server setzt das Cookie automatisch als `Secure`, wenn `X-Forwarded-Proto: https` ankommt.
+Install-as-app and the service worker need **HTTPS**, except on `localhost`.
+Put a reverse proxy or tunnel (Nginx, Caddy, Cloudflare Tunnel) in front of port 3007.
+The server marks the cookie `Secure` when `X-Forwarded-Proto: https` arrives.
 
 ## Passkeys
 
-Unter *Mehr → Passkeys → hinzufügen* einrichten (nur über HTTPS, vorher mit Passwort angemeldet). Danach erscheint
-auf dem Login-Bildschirm „Mit Passkey anmelden“. Das Passwort bleibt als Rückfall bestehen.
-Ein Passkey ist an die Domain gebunden: Wenn du die Domain wechselst, musst du ihn neu einrichten.
-Läuft der Server hinter einem Proxy, der `Host`/`X-Forwarded-Host` nicht korrekt weitergibt, setze `ORIGIN` in `ecosystem.config.cjs`.
+Add one under *More → Passkeys* (HTTPS only, after signing in with the password). The sign-in screen then offers “Sign in with passkey”. The password remains as a fallback.
+A passkey is bound to the domain. If the domain changes, set the passkey up again.
+If the proxy does not pass `Host` / `X-Forwarded-Host` correctly, set `ORIGIN` in `ecosystem.config.cjs`.
 
 ## Import
 
-*Mehr → Import → Datei wählen.* Erwartet wird eine CSV mit `date,event,text` (Datum `TT.MM.JJ`).
-Beim ersten Start werden Standard-Tags angelegt (Sex, BDSM, Doggy, BJ, Anal, Fisting sowie Zuhause, Reise, Hotel, Wochenende, Spontan, Romantisch, Abenteuerlich). Standardzuordnung für das Pill-Log-Format:
+*More → Import → Choose file.* The file is a CSV with `date,event,text` (date `DD.MM.YY`).
+On first start the app creates default tags. If setup is done in English and no entries exist yet, place and mood tags are stored in English (Home, Travel, Hotel, Weekend, Spontaneous, Romantic, Adventurous). Default mapping for the pill-log format:
 
-| Wert in der Datei                      | wird zu                |
-|----------------------------------------|------------------------|
-| Event `Intim`                          | Tag ❤️ Sex             |
-| Text `2\|🪢\|BDSM` usw.                | Tag mit Emoji und Name |
-| Event `Eigene Notiz`                   | Notiz                  |
-| alles andere (z. B. `Vergessener Tag`) | ignoriert              |
+| Value in the file | Becomes |
+| --- | --- |
+| Event `Intim` | Tag Sex |
+| Text `2\|🪢\|BDSM` and similar | Tag with emoji and name |
+| Event `Eigene Notiz` | Note |
+| anything else (e.g. `Vergessener Tag`) | ignored |
 
-Die Rohdaten bleiben in der Datenbank. Unter *Mehr → Import → Zuordnung anpassen* kann die Zuordnung
-später geändert und neu angewendet werden. Dabei werden nur importierte Einträge neu erzeugt;
-manuell angelegte Einträge bleiben unberührt (spätere Änderungen an importierten Einträgen gehen beim Neu-Anwenden verloren).
+Raw rows stay in the database. Under *More → Import → Mapping* the mapping can be changed and applied again. Only imported entries are rebuilt. Manually created entries stay. Later edits to imported entries are lost when the mapping is applied again.
 
-## Datenschutz
+## Privacy
 
-- Passwort wird mit scrypt gehasht, Sitzungen laufen 30 Tage, Login hat eine Bremse gegen Raten.
-- Der Service Worker cached nur die App-Hülle, nie Daten.
-- `data/`, `*.csv` und `myPillLog.txt` stehen in `.gitignore` – **niemals Daten ins Repo committen**, am besten ein privates Repo nutzen.
-- Backup: unter *Mehr → Backup* ein verschlüsseltes Archiv laden oder `./backup.sh` nutzen. Der JSON-Export ist nur ein Auszug und lässt sich nicht zurückspielen. Einrichtung von R2: [docs/BACKUP-R2.md](docs/BACKUP-R2.md).
+- Passwords are hashed with scrypt. Sessions last 30 days. Sign-in is rate-limited.
+- The service worker caches only the app shell, never entries.
+- `data/`, `*.csv`, and `myPillLog.txt` are gitignored. **Never commit real data.**
+- Backup: *More → Backup* downloads an encrypted archive, or use `./backup.sh`. CSV and JSON exports are extracts and cannot be restored. R2 setup: [docs/BACKUP-R2.md](docs/BACKUP-R2.md).
 
-## Lizenz
+## License
 
 MIT

@@ -1,5 +1,5 @@
-const CACHE = 'lovetracker-v25';
-const SHELL = ['/', '/manifest.webmanifest', '/icon-192.png'];
+const CACHE = 'lovetracker-v26';
+const SHELL = ['/', '/manifest.webmanifest', '/icon-192.png', '/i18n.js'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
