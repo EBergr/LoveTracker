@@ -3,7 +3,7 @@ require('./lib/restore-boot');
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
-const { db, tx } = require('./lib/db');
+const { db, tx, localizeDefaultTags } = require('./lib/db');
 const backup = require('./lib/backup');
 const auth = require('./lib/auth');
 const importer = require('./lib/importer');
@@ -275,6 +275,7 @@ async function api(req, res, url) {
     if (auth.needsMigration()) throw new HttpError(403, 'Bitte die Seite neu laden. Danach das bisherige Passwort verwenden und einen Namen wählen.');
     const b = await readBody(req);
     const created = auth.createUser({ name: cleanName(b.name), password: cleanPassword(b.password), role: 'dom' });
+    localizeDefaultTags(b.lang === 'en' ? 'en' : 'de');
     const s = auth.createSession(created.id);
     return json(res, { ok: true }, 200, { 'Set-Cookie': sessionCookie(req, s.token, s.maxAge) });
   }
@@ -600,6 +601,7 @@ function serveStatic(req, res, url) {
     body = Buffer.from(body.toString('utf8')
       .replace('href="/style.css"', `href="/style.css?v=${APP_VERSION}"`)
       .replace('src="/theme.js"', `src="/theme.js?v=${APP_VERSION}"`)
+      .replace('src="/i18n.js"', `src="/i18n.js?v=${APP_VERSION}"`)
       .replace('src="/app.js"', `src="/app.js?v=${APP_VERSION}"`)
       .replace('content="#161513"', light ? 'content="#f7f4ee"' : 'content="#161513"')
       .replace('name="color-scheme" content="dark"', light ? 'name="color-scheme" content="light"' : 'name="color-scheme" content="dark"')

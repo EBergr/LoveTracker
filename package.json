@@ -1,7 +1,7 @@
 {
   "name": "lovetracker",
-  "version": "1.5.7",
-  "description": "LoveTracker – privates, selbst gehostetes Paar-Logbuch als PWA (ohne Abhängigkeiten, Node >= 22.13)",
+  "version": "1.6.0",
+  "description": "LoveTracker – private self-hosted couple log as a PWA (no dependencies, Node >= 22.13)",
   "main": "server.js",
   "scripts": {
     "start": "node --disable-warning=ExperimentalWarning server.js"

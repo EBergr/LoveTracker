@@ -4,7 +4,7 @@ LoveTracker speichert alle fachlichen Daten in **einer** SQLite-Datei: `data/our
 
 Bisher gab es nur eine manuelle Kopie dieser Datei und den CSV/JSON-Export. Der Export ist **kein** vollständiges Backup: Er lässt sich nicht wieder einspielen und enthält weder Passwörter noch Passkeys. Positionsbilder stecken in der Datenbank, nicht als eigene Dateien.
 
-Das neue Backup folgt dem gleichen Betriebsmodell wie Falldoku und BP-Tool:
+Das Backup arbeitet so:
 
 - konsistente SQLite-Kopie, die App darf dabei laufen
 - GPG-Archiv `lovetracker_YYYYMMDD_HHMMSS.tar.gz.gpg`
@@ -24,7 +24,7 @@ Die App selbst hat kein SMTP. Backup-Läufe schreiben deshalb nur ins Log, sie v
 | `./backup.sh` bzw. Cron nach R2 | ja, verschlüsselt | ja |
 | Mehr → Backup → Backup laden | ja, verschlüsselt | ja, Web oder Skript |
 
-Ein vorhandenes Cloudflare-R2-Konto kann genutzt werden. LoveTracker braucht einen **eigenen Bucket**, zum Beispiel `lovetracker-backups` mit Jurisdiction EU. Die Buckets `falldoku-backups` und `bp-tool` bleiben den anderen Apps vorbehalten. Dieselbe Account-ID und bei Bedarf ein eigenes API-Token mit Zugriff nur auf den LoveTracker-Bucket reichen.
+Ein vorhandenes Cloudflare-R2-Konto kann genutzt werden. LoveTracker braucht einen **eigenen Bucket**, zum Beispiel `lovetracker-backups` mit Jurisdiction EU. Andere Apps behalten ihre eigenen Buckets. Dieselbe Account-ID und bei Bedarf ein eigenes API-Token mit Zugriff nur auf den LoveTracker-Bucket reichen.
 
 Ohne die GPG-Passphrase ist ein Archiv nicht lesbar. Die Passphrase gehört in den Passwort-Manager, nicht ins Repository.
 
@@ -95,7 +95,7 @@ Cron, Serverzeit:
 30 3 * * * /opt/lovetracker/scripts/backup-daily.sh >> /opt/lovetracker/backups/backup-cron.log 2>&1
 ```
 
-03:30 liegt nach Falldoku (02:30) und BP-Tool (03:00).
+03:30 ist nur ein Beispiel. Andere Cron-Jobs auf demselben Server können davor liegen.
 
 Login ändert nur die Tabelle `sessions` und löst kein Backup aus. Neue Einträge, Nutzer, D/S-Daten, Bilder und Passwortänderungen lösen beim nächsten Cron ein Backup aus.
 
