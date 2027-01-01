@@ -14,6 +14,7 @@ const S = {
   theme: 'dark', calZoom: 'month', // 'month' | 'year'
   calScope: 'day', // 'day' | 'month'
   dsTab: 'regeln', violFilter: 'open', violSearch: '', violYear: '', violMonth: '', trash: false,
+  ruleOpen: new Set(),
   passkeyReady: null,
   version: APP_VERSION,
 };
@@ -1118,6 +1119,26 @@ function dsHead(tab) {
   ];
 }
 
+function ruleItem(rule, forceOpen) {
+  const open = forceOpen || S.ruleOpen.has(rule.id);
+  const box = h('details', { class: 'entry rule', open: open || null },
+    h('summary', null,
+      h('span', { class: 'd' }, rule.title),
+      icon('chevronR', 16)),
+    rule.body && h('div', { class: 'n' }, rule.body),
+    h('div', { class: 'stamp' }, changeLine(rule)),
+    h('div', { class: 'rule-actions' },
+      h('button', { class: 'btn sec small', type: 'button', onclick: () => openRule(rule) }, 'Details')));
+  let primed = false;
+  box.addEventListener('toggle', () => {
+    if (!primed || forceOpen) return;
+    if (box.open) S.ruleOpen.add(rule.id);
+    else S.ruleOpen.delete(rule.id);
+  });
+  queueMicrotask(() => { primed = true; });
+  return box;
+}
+
 function rulesView() {
   const q = S.dsSearch.trim().toLowerCase();
   const list = S.rules.filter((r) => !q || `${r.title} ${r.body}`.toLowerCase().includes(q));
@@ -1125,10 +1146,7 @@ function rulesView() {
   search.addEventListener('change', () => { S.dsSearch = search.value; render(); });
   return h('div', null, ...dsHead('regeln'), search,
     h('div', { class: 'gap' }),
-    list.length ? list.map((r) => h('button', { class: 'entry', onclick: () => openRule(r) },
-      h('div', { class: 'd' }, r.title),
-      r.body && h('div', { class: 'n' }, r.body),
-      h('div', { class: 'stamp' }, changeLine(r)))) : h('p', { class: 'muted' }, 'Noch keine Regeln'));
+    list.length ? list.map((r) => ruleItem(r, !!q)) : h('p', { class: 'muted' }, 'Noch keine Regeln'));
 }
 
 function openRule(rule) {

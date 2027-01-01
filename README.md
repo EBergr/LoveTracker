@@ -3,7 +3,7 @@
 Privates, selbst gehostetes Logbuch für zwei als PWA. Ein Passwort, ein Account, keine externen Abhängigkeiten. Hell- und Dunkelmodus.
 
 - Kalender, Liste mit Suche/Tag-Filter
-- **D/S**: Regeln, Positionen mit Bildern und Verfehlungen, jeweils mit Zeitstempel und aufklappbaren Revisionen
+- **D/S**: Regeln, Positionen mit Bildern und Verfehlungen, jeweils mit Zeitstempel und aufklappbaren Revisionen. Regeln sind in der Liste eingeklappt und lassen sich einzeln öffnen
 - Papierkorb für gelöschte Kalender- und D/S-Einträge. Wiederherstellen oder endgültig löschen nur mit dem Recht Dom
 - Nutzer mit eigenem Passwort. Anmeldung nur mit dem Namen. Rechte **Dom** und **Sub**
 - Pro Kalendereintrag lässt sich ankreuzen, wer gekommen ist

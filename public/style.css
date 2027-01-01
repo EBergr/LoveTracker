@@ -394,6 +394,34 @@ button.chip { color: var(--text); }
 }
 .entry .d { font-weight: 500; margin-bottom: 6px; }
 .entry .n { color: var(--muted); font-size: .88rem; margin-top: 6px; white-space: pre-wrap; }
+details.rule {
+  padding: 0;
+  overflow: hidden;
+  -webkit-user-select: text;
+  user-select: text;
+}
+details.rule > summary {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px;
+  cursor: pointer;
+  list-style: none;
+}
+details.rule > summary::-webkit-details-marker { display: none; }
+details.rule > summary::marker { content: none; }
+details.rule > summary .d { margin: 0; flex: 1; min-width: 0; }
+details.rule > summary .ico {
+  color: var(--muted);
+  margin-top: 3px;
+  transition: transform .15s var(--ease);
+}
+details.rule[open] > summary .ico { transform: rotate(90deg); }
+details.rule .n,
+details.rule .stamp,
+details.rule .rule-actions { margin: 0 12px 12px; }
+details.rule .n { margin-top: 0; }
+details.rule .rule-actions .btn { width: auto; }
 .meta {
   margin-left: 4px;
   font-size: .8rem;
